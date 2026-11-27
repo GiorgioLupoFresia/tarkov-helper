@@ -253,7 +253,7 @@
       const listTop = $('q-list').scrollTop;
       $('q-list').innerHTML = [...groups.entries()].map(([tid, ts]) => {
         const tr = DB.traders[tid];
-        ts.sort((a, b) => DB.questMeta(a).ll - DB.questMeta(b).ll || (a.minPlayerLevel || 0) - (b.minPlayerLevel || 0) || DB.t(a.name).localeCompare(DB.t(b.name)));
+        ts.sort((a, b) => DB.questMeta(a).ll - DB.questMeta(b).ll || DB.t(a.name).localeCompare(DB.t(b.name), 'en', { sensitivity: 'base', numeric: true }));
         let lastLL = 0;
         return `<div class="trader-group"><h4>${tr ? `<img src="${tr.imageLink}" alt="">` : ''}${DB.esc(DB.traderName(tid))} <span>(${ts.length})</span></h4>
           ${ts.map((t) => {
@@ -307,7 +307,7 @@
       renderRight();
     });
 
-    function selectedTasks() { return [...state.selected].filter((id) => !DB.isDone(id)).map((id) => DB.taskById[id]).filter(Boolean); }
+    function selectedTasks() { return [...state.selected].filter((id) => !DB.isDone(id) && !DB.hidden.has(id)).map((id) => DB.taskById[id]).filter(Boolean); }
 
     function renderRight() {
       const tasks = selectedTasks();

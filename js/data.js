@@ -93,7 +93,9 @@
     applyItems(raw.items.data, itemsLM);
     DB.traders = {};
     for (const t of asList(raw.traders.data)) DB.traders[t.id] = t;
-    DB.tasks = asList(raw.tasks.data.tasks);
+    DB.allTasks = asList(raw.tasks.data.tasks);
+    DB.tasks = DB.allTasks;
+    DB.hidden = new Set();
     DB.taskById = {};
     for (const t of DB.tasks) DB.taskById[t.id] = t;
     DB.questItems = raw.tasks.data.questItems || {};
@@ -261,12 +263,22 @@
   };
   /** Loyalty level of each quest as listed on the official wiki (field "LL requirement" of the quest infobox).
    * 11 small API calls, cached for a week. Resolves to true when data is available. */
+  /** apply wiki data: loyalty levels + quests the wiki marks as removed from the game ("Historical content") */
+  function applyWiki(data) {
+    DB.wikiLL = data.ll || {};
+    const hist = new Set(data.hist || []);
+    DB.hidden = new Set(DB.allTasks.filter((t) => hist.has(wikiTitle(t))).map((t) => t.id));
+    DB.tasks = DB.allTasks.filter((t) => !DB.hidden.has(t.id));
+    metaCache = null;
+    depMap = null;
+  }
   DB.loadWikiLL = async function (force) {
-    const cached = await cacheGet('wikill');
-    if (!force && cached && Date.now() - cached.time < 7 * 24 * 3600 * 1000) { DB.wikiLL = cached.json; metaCache = null; return true; }
+    const cached = await cacheGet('wiki2');
+    if (!force && cached && Date.now() - cached.time < 7 * 24 * 3600 * 1000) { applyWiki(cached.json); return true; }
     try {
-      const titles = [...new Set(DB.tasks.map(wikiTitle).filter(Boolean))];
+      const titles = [...new Set(DB.allTasks.map(wikiTitle).filter(Boolean))];
       const out = {};
+      const hist = [];
       const batches = [];
       for (let i = 0; i < titles.length; i += 50) batches.push(titles.slice(i, i + 50));
       await Promise.all(batches.map(async (b) => {
@@ -278,6 +290,10 @@
         for (const r of (j.query && j.query.redirects) || []) back[r.to] = back[r.from] || r.from;
         for (const pg of (j.query && j.query.pages) || []) {
           const text = (pg.revisions && pg.revisions[0] && pg.revisions[0].slots && pg.revisions[0].slots.main.content) || '';
+          if (/\{\{\s*Historical content/i.test(text)) {
+            hist.push(pg.title);
+            if (back[pg.title]) hist.push(back[pg.title]);
+          }
           const m = text.match(/\|\s*LL requirement\s*=\s*([^\n|]*)/i);
           if (!m) continue;
           const v = parseInt(m[1], 10);
@@ -287,12 +303,12 @@
         }
       }));
       if (!Object.keys(out).length) throw new Error('empty');
-      DB.wikiLL = out;
-      metaCache = null;
-      await cacheSet('wikill', { time: Date.now(), json: out });
+      const data = { ll: out, hist };
+      applyWiki(data);
+      await cacheSet('wiki2', { time: Date.now(), json: data });
       return true;
     } catch (e) {
-      if (cached) { DB.wikiLL = cached.json; metaCache = null; return true; }
+      if (cached) { applyWiki(cached.json); return true; }
       return false;
     }
   };
@@ -345,7 +361,7 @@
       if (doneSet.has(id)) continue;
       doneSet.add(id); changed.push(id);
       const t = DB.taskById[id];
-      for (const r of (t && t.taskRequirements) || []) if ((r.status || []).includes('complete')) stack.push(r.task);
+      for (const r of (t && t.taskRequirements) || []) if ((r.status || []).includes('complete') && !DB.hidden.has(r.task)) stack.push(r.task);
     }
     DB.saveProfile();
     return changed;
@@ -357,7 +373,7 @@
     if ((t.minPlayerLevel || 0) > DB.settings.playerLevel) why.push('Livello ' + t.minPlayerLevel);
     for (const r of t.taskRequirements || []) {
       const st = r.status || [];
-      if (doneSet.has(r.task)) continue;
+      if (doneSet.has(r.task) || (DB.hidden && DB.hidden.has(r.task))) continue;
       if (st.length === 1 && st[0] === 'active') {
         const pre = DB.taskById[r.task];
         if (pre && DB.taskStatus(pre).status === 'available') continue;

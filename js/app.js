@@ -44,21 +44,6 @@
       <div class="stat"><span>Livelli hideout</span><b>${curH} / ${maxH}</b></div>`;
   }
 
-  /** order quests roughly as the story goes: depth of the prerequisite chain, then level */
-  let depthCache = null;
-  function questDepth(t) {
-    if (!depthCache) depthCache = new Map();
-    if (depthCache.has(t.id)) return depthCache.get(t.id);
-    depthCache.set(t.id, 0);
-    let d = 0;
-    for (const r of t.taskRequirements || []) {
-      const pre = DB.taskById[r.task];
-      if (pre) d = Math.max(d, questDepth(pre) + 1);
-    }
-    depthCache.set(t.id, d);
-    return d;
-  }
-
   function renderQuestChecklist(root) {
     const $ = (id) => root.querySelector('#' + id);
     const byTrader = new Map();
@@ -67,7 +52,7 @@
       byTrader.get(t.trader).push(t);
     }
     for (const list of byTrader.values()) {
-      list.sort((a, b) => DB.questMeta(a).ll - DB.questMeta(b).ll || questDepth(a) - questDepth(b) || (a.minPlayerLevel || 0) - (b.minPlayerLevel || 0) || DB.t(a.name).localeCompare(DB.t(b.name)));
+      list.sort((a, b) => DB.questMeta(a).ll - DB.questMeta(b).ll || DB.t(a.name).localeCompare(DB.t(b.name), 'en', { sensitivity: 'base', numeric: true }));
     }
     const traders = [...byTrader.keys()].sort((a, b) => byTrader.get(b).length - byTrader.get(a).length);
 
