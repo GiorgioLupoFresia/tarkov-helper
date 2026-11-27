@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tarkov Helper</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css?v=8">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">TARKOV<span>HELPER</span></div>
+    <nav class="tabs">
+      <button data-tab="weapons" class="active">Build armi</button>
+      <button data-tab="gear">Equipaggiamento</button>
+      <button data-tab="quests">Quest</button>
+      <button data-tab="hideout">Hideout</button>
+      <button data-tab="settings">Profilo</button>
+    </nav>
+    <div class="status"><span id="data-status">—</span> <button id="refresh" title="Scarica di nuovo prezzi e dati">Aggiorna dati</button></div>
+  </header>
+
+  <main>
+    <section id="tab-weapons" class="tab active"></section>
+    <section id="tab-gear" class="tab"></section>
+    <section id="tab-quests" class="tab"></section>
+    <section id="tab-hideout" class="tab"></section>
+    <section id="tab-settings" class="tab"></section>
+  </main>
+
+  <div id="loading" class="loading">
+    <div class="box">
+      <div class="brand">TARKOV<span>HELPER</span></div>
+      <p id="loading-text">Scarico i dati da tarkov.dev…</p>
+      <div class="bar"><div id="loading-bar"></div></div>
+    </div>
+  </div>
+
+  <footer>Dati e mappe: <a href="https://tarkov.dev" target="_blank" rel="noopener">tarkov.dev</a> (modalità PvP). Progetto personale non affiliato a Battlestate Games.</footer>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="js/data.js?v=8"></script>
+  <script src="js/frontier.js?v=8"></script>
+  <script src="js/weapon.js?v=8"></script>
+  <script src="js/gear.js?v=8"></script>
+  <script src="js/quests.js?v=8"></script>
+  <script src="js/hideout.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
+</body>
+</html>
