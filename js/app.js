@@ -6,6 +6,11 @@
     gear: () => window.GearModule,
     quests: () => window.QuestModule,
     hideout: () => window.HideoutModule,
+    ammo: () => window.AmmoModule,
+    maps: () => window.MapsModule,
+    crafts: () => window.CraftsModule,
+    cultist: () => window.CultistModule,
+    items: () => window.ItemsModule,
     settings: () => ({ render: renderSettings }),
   };
   const rendered = {};
@@ -17,12 +22,13 @@
     document.querySelectorAll('.tab').forEach((s) => s.classList.toggle('active', s.id === 'tab-' + tab));
     // profile-dependent tabs re-render only if the profile/settings changed since they were drawn
     const key = (t) => (t === 'settings' ? DB.version + '|' + DB.pversion : String(DB.version));
-    if (rendered[tab] && rendered[tab] !== key(tab) && ['settings', 'quests', 'hideout'].includes(tab)) delete rendered[tab];
+    if (rendered[tab] && rendered[tab] !== key(tab) && ['settings', 'quests', 'hideout', 'items', 'crafts', 'ammo'].includes(tab)) delete rendered[tab];
     if (!rendered[tab] && DB.ready) {
       const m = modules[tab]();
       if (m) { m.render(document.getElementById('tab-' + tab)); rendered[tab] = key(tab); }
     }
     if (tab === 'quests' && window.QuestModule && window.QuestModule.onShow) window.QuestModule.onShow();
+    if (tab === 'maps' && window.MapsModule) window.MapsModule.onShow();
   }
 
   function rerenderAll() {

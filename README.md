@@ -48,6 +48,19 @@ I requisiti non verificabili (Scav karma, edizione del gioco, eventi) si conferm
 richiedono un passaggio della storia (es. War Never Changes con il capitolo Boreas) si sbloccano quando lo segni. Il profilo è salvato nel browser: usa **Esporta profilo**
 per farne un backup su file e **Importa profilo** per ripristinarlo o spostarlo su un altro PC.
 
+## Strumenti
+
+- **Munizioni**: tutte le munizioni per calibro con danno, penetrazione, danno all'armatura, frammentazione, velocità,
+  rinculo ed efficacia contro le classi 1–6; prezzo migliore a colpo e, cliccando la riga, tutte le opzioni d'acquisto
+  (trader con LL, Flea, confezioni, baratti) con quello che manca per sbloccarle.
+- **Mappe**: estrazioni (PMC, Scav, a pagamento), transiti, boss con probabilità di spawn e scorta, contenitori di loot
+  per tipo, campi minati e porte chiuse con la chiave.
+- **Craft**: profitto all'ora dei craft dell'hideout con i tuoi livelli, e i baratti dei trader più convenienti del Flea.
+- **Cultisti**: la combinazione più economica di massimo 5 oggetti che raggiunge la soglia del Cerchio dei cultisti
+  (350.001 / 400.000 ₽ di valore base, amuleto +15%), anche usando oggetti che hai già.
+- **Oggetti**: "lo tengo o lo vendo?" (a cosa ti serve ancora un oggetto e dove venderlo/comprarlo), lista unica degli
+  oggetti FIR da conservare per quest e hideout, e arbitraggio trader ↔ Flea.
+
 ## Limiti noti
 
 - Il prezzo dell'arma è quello del corpo base; le statistiche sono calcolate con le formule standard (ergonomia sommata,
@@ -62,7 +75,8 @@ Dopo un aggiornamento dei file, aumenta il numero `?v=` in `index.html` per cost
 - `index.html`, `css/style.css`
 - `js/data.js` – download/cache dei dati, prezzi, impostazioni
 - `js/frontier.js` – ottimizzazione costo/punteggio (frontiera di Pareto)
-- `js/weapon.js`, `js/gear.js`, `js/quests.js`, `js/hideout.js` – i moduli
+- `js/weapon.js`, `js/gear.js`, `js/quests.js`, `js/hideout.js`, `js/story.js` – build, equipaggiamento, quest, hideout, storia
+- `js/ammo.js`, `js/maps.js`, `js/crafts.js`, `js/cultist.js`, `js/items.js` – strumenti
 - `vendor/leaflet` – libreria per le mappe
 
 Dati e mappe: [tarkov.dev](https://tarkov.dev). Progetto personale non affiliato a Battlestate Games.

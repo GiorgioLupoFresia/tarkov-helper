@@ -4,7 +4,7 @@
   'use strict';
 
   const BASE = 'https://json.tarkov.dev/regular/';
-  const FILES = ['items', 'items_en', 'traders', 'traders_en', 'tasks', 'tasks_en', 'maps', 'maps_en', 'hideout', 'hideout_en'];
+  const FILES = ['items', 'items_en', 'traders', 'traders_en', 'tasks', 'tasks_en', 'maps', 'maps_en', 'hideout', 'hideout_en', 'crafts', 'barters'];
   const MAP_META_URL = 'https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json';
   const TTL_PRICES = 2 * 3600 * 1000;      // items (prices) refresh every 2h
   const TTL_STATIC = 24 * 3600 * 1000;     // everything else daily
@@ -100,6 +100,12 @@
     for (const t of DB.tasks) DB.taskById[t.id] = t;
     DB.questItems = raw.tasks.data.questItems || {};
     DB.maps = asList(raw.maps.data.maps);
+    DB.mobs = {};
+    for (const m of asList(raw.maps.data.mobs)) DB.mobs[m.id] = m;
+    DB.containerTypes = {};
+    for (const c of asList(raw.maps.data.lootContainers)) DB.containerTypes[c.id] = c;
+    DB.crafts = asList(raw.crafts.data);
+    DB.barters = asList(raw.barters.data);
     DB.mapById = {};
     for (const m of DB.maps) DB.mapById[m.id] = m;
     DB.hideout = asList(raw.hideout.data);
@@ -675,6 +681,129 @@
     }
     priceCache[id] = best;
     return best;
+  };
+
+  // ---------- helpers for the tools (ammo, items, crafts, cultist) ----------
+  const ROUBLES = '5449016a4bdc2d6f028b456f';
+  DB.ROUBLES = ROUBLES;
+  /** every way to buy an item, with whether the player can use it now */
+  let barterIndex = null, packIndex = null;
+  DB.buyOptions = function (id) {
+    const it = DB.items[id];
+    if (!it) return [];
+    const s = DB.settings;
+    const out = [];
+    const fp = DB.fleaPrice(it);
+    if (fp && !(it.types || []).includes('noFlea')) {
+      const lvl = Math.max(DB.flea.minPlayerLevel || 15, it.minLevelForFlea || 0);
+      const ok = s.flea && s.playerLevel >= lvl;
+      out.push({ kind: 'flea', price: fp, label: 'Flea', ok, why: ok ? '' : (s.flea ? 'Flea dal livello ' + lvl : 'Flea disattivato') });
+    }
+    for (const o of it.buyFromTrader || []) {
+      if (!o.priceRUB) continue;
+      const lvlOk = DB.traderLevel(o.trader) >= o.minTraderLevel;
+      const qOk = !o.taskUnlock || doneSet.has(o.taskUnlock);
+      out.push({
+        kind: 'trader', price: o.priceRUB, trader: o.trader, level: o.minTraderLevel, limit: o.buyLimit,
+        label: DB.traderName(o.trader) + ' LL' + o.minTraderLevel + (o.currency !== 'RUB' ? ` (${o.price} ${o.currency})` : ''),
+        ok: lvlOk && qOk,
+        why: !lvlOk ? 'serve LL' + o.minTraderLevel : !qOk ? 'serve la quest ' + DB.taskName(o.taskUnlock) : '',
+      });
+    }
+    // ammo: packs (sold on the flea or by traders) priced per round
+    if (!packIndex || packIndex.src !== DB.items) {
+      packIndex = new Map(); packIndex.src = DB.items;
+      for (const x of Object.values(DB.items)) {
+        if (!(x.types || []).includes('ammoBox') || (x.containsItems || []).length !== 1) continue;
+        const c = x.containsItems[0];
+        if (!packIndex.has(c.item)) packIndex.set(c.item, []);
+        packIndex.get(c.item).push({ pack: x, count: c.count || 1 });
+      }
+    }
+    for (const { pack, count } of packIndex.get(id) || []) {
+      const pf = DB.fleaPrice(pack);
+      if (pf && !(pack.types || []).includes('noFlea')) {
+        const lvl = Math.max(DB.flea.minPlayerLevel || 15, pack.minLevelForFlea || 0);
+        const ok = s.flea && s.playerLevel >= lvl;
+        out.push({ kind: 'flea', price: pf / count, label: `Flea: confezione da ${count}`, ok, why: ok ? '' : (s.flea ? 'Flea dal livello ' + lvl : 'Flea disattivato') });
+      }
+      for (const o of pack.buyFromTrader || []) {
+        if (!o.priceRUB) continue;
+        const lvlOk = DB.traderLevel(o.trader) >= o.minTraderLevel;
+        const qOk = !o.taskUnlock || doneSet.has(o.taskUnlock);
+        out.push({ kind: 'trader', price: o.priceRUB / count, trader: o.trader, level: o.minTraderLevel, limit: o.buyLimit,
+          label: `${DB.traderName(o.trader)} LL${o.minTraderLevel}: confezione da ${count}`, ok: lvlOk && qOk,
+          why: !lvlOk ? 'serve LL' + o.minTraderLevel : !qOk ? 'serve la quest ' + DB.taskName(o.taskUnlock) : '' });
+      }
+    }
+    if (!barterIndex || barterIndex.src !== DB.barters) {
+      barterIndex = new Map(); barterIndex.src = DB.barters;
+      for (const x of DB.barters || []) if (x.offeredItem) {
+        if (!barterIndex.has(x.offeredItem.item)) barterIndex.set(x.offeredItem.item, []);
+        barterIndex.get(x.offeredItem.item).push(x);
+      }
+    }
+    for (const b of barterIndex.get(id) || []) {
+      let cost = 0, known = true;
+      for (const r of b.requiredItems || []) {
+        const o = r.item === ROUBLES ? { price: 1 } : DB.bestOffer(r.item);
+        if (!o) { known = false; continue; }
+        cost += o.price * r.count;
+      }
+      const per = cost / (b.offeredItem.count || 1);
+      const lvlOk = DB.traderLevel(b.trader) >= b.minTraderLevel;
+      const qOk = !b.taskUnlock || doneSet.has(b.taskUnlock);
+      out.push({
+        kind: 'barter', price: known ? per : null, trader: b.trader, level: b.minTraderLevel,
+        label: 'Baratto ' + DB.traderName(b.trader) + ' LL' + b.minTraderLevel,
+        items: b.requiredItems, count: b.offeredItem.count || 1, ok: lvlOk && qOk,
+        why: !lvlOk ? 'serve LL' + b.minTraderLevel : !qOk ? 'serve la quest ' + DB.taskName(b.taskUnlock) : '',
+      });
+    }
+    return out.sort((a, b) => (b.ok - a.ok) || ((a.price == null) - (b.price == null)) || (a.price - b.price));
+  };
+  /** best place to sell: highest trader offer and the flea price */
+  DB.sellOptions = function (id) {
+    const it = DB.items[id];
+    if (!it) return { trader: null, flea: null };
+    let trader = null;
+    for (const o of it.sellToTrader || []) {
+      if (!o.priceRUB) continue;
+      if (DB.traders[o.trader] && DB.traders[o.trader].normalizedName === 'fence') continue;
+      if (!trader || o.priceRUB > trader.price) trader = { price: o.priceRUB, trader: o.trader, label: DB.traderName(o.trader) };
+    }
+    const noFlea = (it.types || []).includes('noFlea');
+    const flea = !noFlea && (it.avg24hPrice || it.lastLowPrice) ? { price: it.avg24hPrice || it.lastLowPrice, low: it.lastLowPrice, label: 'Flea' } : null;
+    return { trader, flea, noFlea };
+  };
+  /** what the player still needs this item for: open quests and hideout levels above the current ones */
+  DB.itemNeeds = function (id) {
+    const out = [];
+    for (const t of DB.tasks) {
+      if (doneSet.has(t.id)) continue;
+      for (const o of t.objectives) {
+        if (o.optional) continue;
+        const items = o.items || [];
+        if ((o.type === 'giveItem' || o.type === 'plantItem') && items.includes(id)) {
+          out.push({ kind: 'quest', id: t.id, name: DB.t(t.name), count: o.count || 1, fir: !!o.foundInRaid, anyOf: items.length > 1, objective: DB.t(o.description) });
+        } else if (o.type === 'mark' && o.markerItem === id) {
+          out.push({ kind: 'quest', id: t.id, name: DB.t(t.name), count: 1, fir: false, objective: DB.t(o.description) });
+        } else if (o.type === 'buildWeapon' && o.item === id) {
+          out.push({ kind: 'quest', id: t.id, name: DB.t(t.name), count: 1, fir: false, objective: DB.t(o.description) });
+        }
+      }
+    }
+    for (const st of DB.hideout || []) {
+      const cur = DB.stationLevel(st.id);
+      for (const L of st.levels) {
+        if (L.level <= cur) continue;
+        for (const r of L.itemRequirements || []) {
+          if (r.item !== id) continue;
+          out.push({ kind: 'hideout', id: st.id, name: DB.stationName(st.id) + ' ' + L.level, count: r.count, fir: !!(r.attributes && r.attributes.foundInRaid) });
+        }
+      }
+    }
+    return out;
   };
 
   // ---------- formatting helpers ----------

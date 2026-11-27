@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tarkov Helper</title>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
   <header class="top">
@@ -13,8 +13,13 @@
     <nav class="tabs">
       <button data-tab="weapons" class="active">Build armi</button>
       <button data-tab="gear">Equipaggiamento</button>
+      <button data-tab="ammo">Munizioni</button>
       <button data-tab="quests">Quest</button>
+      <button data-tab="maps">Mappe</button>
       <button data-tab="hideout">Hideout</button>
+      <button data-tab="crafts">Craft</button>
+      <button data-tab="cultist">Cultisti</button>
+      <button data-tab="items">Oggetti</button>
       <button data-tab="settings">Profilo</button>
     </nav>
     <div class="status"><span id="data-status">—</span> <button id="refresh" title="Scarica di nuovo prezzi e dati">Aggiorna dati</button></div>
@@ -23,7 +28,12 @@
   <main>
     <section id="tab-weapons" class="tab active"></section>
     <section id="tab-gear" class="tab"></section>
+    <section id="tab-ammo" class="tab"></section>
     <section id="tab-quests" class="tab"></section>
+    <section id="tab-maps" class="tab"></section>
+    <section id="tab-crafts" class="tab"></section>
+    <section id="tab-cultist" class="tab"></section>
+    <section id="tab-items" class="tab"></section>
     <section id="tab-hideout" class="tab"></section>
     <section id="tab-settings" class="tab"></section>
   </main>
@@ -39,13 +49,18 @@
   <footer>Dati e mappe: <a href="https://tarkov.dev" target="_blank" rel="noopener">tarkov.dev</a> (modalità PvP). Progetto personale non affiliato a Battlestate Games.</footer>
 
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script src="js/data.js?v=17"></script>
-  <script src="js/frontier.js?v=17"></script>
-  <script src="js/weapon.js?v=17"></script>
-  <script src="js/gear.js?v=17"></script>
-  <script src="js/quests.js?v=17"></script>
-  <script src="js/hideout.js?v=17"></script>
-  <script src="js/story.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
+  <script src="js/data.js?v=21"></script>
+  <script src="js/frontier.js?v=21"></script>
+  <script src="js/weapon.js?v=21"></script>
+  <script src="js/gear.js?v=21"></script>
+  <script src="js/quests.js?v=21"></script>
+  <script src="js/hideout.js?v=21"></script>
+  <script src="js/story.js?v=21"></script>
+  <script src="js/ammo.js?v=21"></script>
+  <script src="js/items.js?v=21"></script>
+  <script src="js/crafts.js?v=21"></script>
+  <script src="js/cultist.js?v=21"></script>
+  <script src="js/maps.js?v=21"></script>
+  <script src="js/app.js?v=21"></script>
 </body>
 </html>

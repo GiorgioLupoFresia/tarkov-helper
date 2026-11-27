@@ -470,5 +470,6 @@
 
   function onShow() { if (state.lmap) setTimeout(() => state.lmap.invalidateSize(), 50); }
 
+  window.MapUtils = { makeCRS, addBaseLayer, bounds, pos, metaForMapId, mapIdsForMeta };
   window.QuestModule = { render, onShow, state, _internals: { mapPoints, route, shoppingList, metaForMapId } };
 })();
