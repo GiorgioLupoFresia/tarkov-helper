@@ -383,6 +383,14 @@
     for (const r of t.traderRequirements || []) {
       if (r.requirementType === 'level' && DB.traderLevel(r.trader) < r.value) why.push(DB.traderName(r.trader) + ' LL' + r.value);
     }
+    // the quest giver must be available, at the loyalty level the quest belongs to (wiki / explicit requirement)
+    const giver = DB.traders[t.trader];
+    if (giver && giver.levels && giver.levels.length > 1) {
+      const lvl = DB.traderLevel(t.trader);
+      const m = DB.questMeta(t);
+      if (lvl === 0) why.push(DB.traderName(t.trader) + ' non disponibile');
+      else if (m.llExplicit && lvl < m.ll && !why.some((w) => w.startsWith(DB.traderName(t.trader) + ' LL'))) why.push(DB.traderName(t.trader) + ' LL' + m.ll);
+    }
     return { status: why.length ? 'locked' : 'available', why };
   };
   DB.stationLevel = (id) => DB.profile.hideout[id] || 0;

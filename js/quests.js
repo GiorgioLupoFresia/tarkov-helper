@@ -208,8 +208,8 @@
             <label>Trader<select id="q-trader"><option value="">Tutti</option>${traders.map((t) => `<option value="${t.id}">${DB.esc(DB.traderName(t.id))}</option>`).join('')}</select></label>
             <label>Mappa<select id="q-mapf"><option value="">Tutte</option>${mapsWithTasks.map((m) => `<option value="${m.id}">${DB.esc(DB.mapName(m.id))}</option>`).join('')}</select></label>
             <label>Stato<select id="q-status">
+              <option value="available">Disponibili ora (posso farle)</option>
               <option value="todo">Da fare (non completate)</option>
-              <option value="available">Disponibili ora</option>
               <option value="locked">Bloccate</option>
               <option value="done">Completate</option>
               <option value="">Tutte</option></select></label>
@@ -278,7 +278,16 @@
       $('q-count').textContent = `${state.selected.size} selezionate`;
       $('q-list').scrollTop = listTop;
     }
-    ['q-search', 'q-trader', 'q-mapf', 'q-ll', 'q-imp', 'q-status', 'q-onlysel'].forEach((id) => { $(id).oninput = renderList; $(id).onchange = renderList; });
+    // filters are remembered between visits (default: only the quests I can do now)
+    const FILTERS_KEY = 'th-quest-filters';
+    const savedF = JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}');
+    const KEEP = ['q-trader', 'q-mapf', 'q-ll', 'q-imp', 'q-status'];
+    for (const id of KEEP) if (savedF[id] != null && [...$(id).options].some((o) => o.value === savedF[id])) $(id).value = savedF[id];
+    const saveFilters = () => localStorage.setItem(FILTERS_KEY, JSON.stringify(Object.fromEntries(KEEP.map((id) => [id, $(id).value]))));
+    ['q-search', 'q-trader', 'q-mapf', 'q-ll', 'q-imp', 'q-status', 'q-onlysel'].forEach((id) => {
+      $(id).oninput = renderList;
+      $(id).onchange = () => { saveFilters(); renderList(); };
+    });
     $('q-list').addEventListener('change', (ev) => {
       const cb = ev.target.closest('[data-q]');
       if (!cb) return;
