@@ -193,7 +193,7 @@
 
   // ---------- player profile (filled in by hand) ----------
   const PROFILE_KEY = 'th-profile';
-  DB.profile = Object.assign({ done: [], hideout: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
+  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
   let doneSet = new Set(DB.profile.done);
   DB.pversion = 0; // bumps whenever the profile changes (DB.version: settings/import)
   DB.saveProfile = () => { DB.pversion++; priceCache = {}; DB.profile.done = [...doneSet]; localStorage.setItem(PROFILE_KEY, JSON.stringify(DB.profile)); };
@@ -216,7 +216,20 @@
   /** LL band of a quest: the trader LL it explicitly requires (inherited along its chain for the same trader),
    * or the LL whose player-level threshold matches the quest's minimum level, whichever is higher. */
   const wikiTitle = (t) => decodeURIComponent((t.wikiLink || '').split('/wiki/')[1] || '').replace(/_/g, ' ');
+  /** LL corrections checked in game where the wiki has no "LL requirement" field (quest name -> LL) */
+  const LL_FIX = { 'The Tarkov Butcher': 2 };
+  /** set (or clear with null) the user's own LL correction for a quest */
+  DB.setQuestLL = function (taskId, ll) {
+    if (!DB.profile.llOverride) DB.profile.llOverride = {};
+    if (ll) DB.profile.llOverride[taskId] = ll; else delete DB.profile.llOverride[taskId];
+    metaCache = null;
+    DB.version = (DB.version || 0) + 1;
+    DB.saveProfile();
+  };
+  DB.isLLOverridden = (taskId) => !!(DB.profile.llOverride && DB.profile.llOverride[taskId]);
   function questLL(t, seen) {
+    const ov = (DB.profile.llOverride && DB.profile.llOverride[t.id]) || LL_FIX[DB.t(t.name)];
+    if (ov) return { ll: ov, explicit: true };
     const tr = DB.traders[t.trader];
     // wiki "LL requirement": a number, 0 when the field is empty (chained quest), undefined when unknown
     const w = DB.wikiLL ? DB.wikiLL[wikiTitle(t)] : undefined;
@@ -399,15 +412,15 @@
   /** backup of everything the user entered */
   DB.exportProfile = () => ({
     app: 'tarkov-helper', version: 1, date: new Date().toISOString(),
-    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout },
+    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {} },
     selectedQuests: JSON.parse(localStorage.getItem('th-quests') || '[]'),
   });
   DB.importProfile = (data) => {
     if (!data || data.app !== 'tarkov-helper') throw new Error('File non valido');
     if (data.settings) { DB.settings = Object.assign(defaults(), data.settings); DB.saveSettings(); }
     if (data.profile) {
-      DB.profile = Object.assign({ done: [], hideout: {} }, data.profile);
-      doneSet = new Set(DB.profile.done); DB.saveProfile();
+      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {} }, data.profile);
+      doneSet = new Set(DB.profile.done); metaCache = null; DB.saveProfile();
     }
     if (data.selectedQuests) localStorage.setItem('th-quests', JSON.stringify(data.selectedQuests));
     DB.version = (DB.version || 0) + 1;

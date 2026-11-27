@@ -86,7 +86,7 @@
             lastLL = m.ll;
             return head + `<label class="pq-q ${DB.isDone(t.id) ? 'done' : ''}">
               <input type="checkbox" data-pq="${t.id}" ${DB.isDone(t.id) ? 'checked' : ''}>
-              <span>${DB.esc(DB.t(t.name))}${m.tags.length ? `<span class="q-badges">${DB.questBadges(t)}</span>` : ''}</span><small>liv. ${t.minPlayerLevel || 1}</small></label>`;
+              <span>${DB.esc(DB.t(t.name))}${m.tags.length ? `<span class="q-badges">${DB.questBadges(t)}</span>` : ''}</span><small>liv. ${t.minPlayerLevel || 1}</small><button type="button" class="ll-pill ${DB.isLLOverridden(t.id) ? 'ov' : ''}" data-setll="${t.id}" title="LL della quest${DB.isLLOverridden(t.id) ? ' (corretto da te)' : ''}: clicca per correggerlo">LL${m.ll}</button></label>`;
           }).join('') || '<span class="src">—</span>'}</div>
         </div>`;
       }).join('');
@@ -125,6 +125,16 @@
       draw();
     });
     root.querySelector('#pq-list').addEventListener('click', (ev) => {
+      const llb = ev.target.closest('[data-setll]');
+      if (llb) {
+        ev.preventDefault();
+        const t = DB.taskById[llb.dataset.setll];
+        const next = (DB.questMeta(t).ll % 4) + 1;
+        DB.setQuestLL(t.id, next);
+        toast(`«${DB.taskName(t.id)}» spostata in LL${next} (correzione salvata nel profilo)`);
+        draw();
+        return;
+      }
       const a = ev.target.closest('[data-all],[data-none]');
       if (!a) return;
       const tid = a.dataset.all || a.dataset.none;

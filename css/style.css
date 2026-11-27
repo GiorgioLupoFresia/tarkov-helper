@@ -274,3 +274,6 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .pq-filters input { max-width: 380px; }
 @media (max-width: 1300px) { .profile-top { grid-template-columns: 1fr 1fr; } .profile-top .pcard:last-child { grid-column: span 2; } }
 @media (max-width: 900px) { .profile-top { grid-template-columns: 1fr; } .profile-top .pcard:last-child { grid-column: auto; } }
+.ll-pill { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; font-size: 10px; padding: 0 5px; margin-left: 6px; cursor: pointer; line-height: 15px; }
+.ll-pill:hover { border-color: var(--accent); color: var(--accent); }
+.ll-pill.ov { border-color: var(--accent); color: var(--accent); }
