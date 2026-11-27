@@ -38,7 +38,14 @@ trader legate alle quest puoi comprare (un'offerta "(quest)" conta solo se hai c
 Sia nel tab Quest sia nel Profilo le quest di ogni trader sono raggruppate per **loyalty level** (LL1–LL4, come in gioco:
 il dato viene dal campo "LL requirement" della wiki, le quest di una catena ereditano il LL della precedente) e hanno
 etichette di **importanza**: Kappa, sblocca un trader, sblocca offerte, sblocca craft, sblocca molte altre quest.
-Con i filtri "Loyalty level" e "Importanza" trovi subito, ad esempio, le quest essenziali di LL2. Il profilo è salvato nel browser: usa **Esporta profilo**
+Con i filtri "Loyalty level" e "Importanza" trovi subito, ad esempio, le quest essenziali di LL2.
+
+**Requisiti delle quest**: oltre ai dati di tarkov.dev il programma legge dalla wiki i requisiti mancanti
+(quest precedenti, "una tra A / B / C", LL con più trader, livello, "accetta prima X") e i passaggi della storia.
+I requisiti non verificabili (Scav karma, edizione del gioco, eventi) si confermano a mano con "ce l'ho".
+
+**Storia principale** (nel Profilo): i 10 capitoli dalla wiki, con tutti gli obiettivi da spuntare. Le quest che
+richiedono un passaggio della storia (es. War Never Changes con il capitolo Boreas) si sbloccano quando lo segni. Il profilo è salvato nel browser: usa **Esporta profilo**
 per farne un backup su file e **Importa profilo** per ripristinarlo o spostarlo su un altro PC.
 
 ## Limiti noti

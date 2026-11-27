@@ -193,18 +193,34 @@
 
   // ---------- player profile (filled in by hand) ----------
   const PROFILE_KEY = 'th-profile';
-  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
+  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
+  DB.story = [];
   let doneSet = new Set(DB.profile.done);
   DB.pversion = 0; // bumps whenever the profile changes (DB.version: settings/import)
   DB.saveProfile = () => { DB.pversion++; priceCache = {}; DB.profile.done = [...doneSet]; localStorage.setItem(PROFILE_KEY, JSON.stringify(DB.profile)); };
   DB.isDone = (taskId) => doneSet.has(taskId);
+  /** quest requirements: tarkov.dev ones plus the ones only the wiki lists ("previous" field) */
+  DB.extraReq = new Map();
+  DB.special = new Map();
+  DB.reqs = (t) => {
+    const extra = DB.extraReq.get(t.id);
+    return extra ? (t.taskRequirements || []).concat(extra) : (t.taskRequirements || []);
+  };
+  /** quests whose start needs something that is not a quest (story chapter, event): the user confirms it */
+  DB.setUnlocked = (taskId, yes) => {
+    if (!DB.profile.unlocked) DB.profile.unlocked = {};
+    if (yes) DB.profile.unlocked[taskId] = true; else delete DB.profile.unlocked[taskId];
+    DB.saveProfile();
+  };
+  /** quests selected in the planner count as "accepted" for requirements like "Accept [[X]]" */
+  const plannedSet = () => new Set(JSON.parse(localStorage.getItem('th-quests') || '[]'));
   /** mark a quest done/undone; when marking done, also marks every quest required before it. Returns ids changed. */
   let depMap = null;
   function dependents(id) {
     if (!depMap) {
       depMap = new Map();
-      for (const t of DB.tasks) for (const r of t.taskRequirements || []) {
-        if (!(r.status || []).includes('complete')) continue;
+      for (const t of DB.tasks) for (const r of DB.reqs(t)) {
+        if (!r.task || !(r.status || []).includes('complete')) continue;
         if (!depMap.has(r.task)) depMap.set(r.task, []);
         depMap.get(r.task).push(t.id);
       }
@@ -237,7 +253,7 @@
     for (const r of t.traderRequirements || []) {
       if (r.trader === t.trader && (r.requirementType || 'level') === 'level' && r.value > ll) { ll = r.value; explicit = true; }
     }
-    for (const r of t.taskRequirements || []) {
+    for (const r of DB.reqs(t)) {
       const pre = DB.taskById[r.task];
       if (!pre || pre.trader !== t.trader || seen.has(pre.id)) continue;
       seen.add(pre.id);
@@ -276,49 +292,177 @@
   };
   /** Loyalty level of each quest as listed on the official wiki (field "LL requirement" of the quest infobox).
    * 11 small API calls, cached for a week. Resolves to true when data is available. */
-  /** apply wiki data: loyalty levels + quests the wiki marks as removed from the game ("Historical content") */
+  // ---------- wiki: removed quests, LL, missing requirements, story chapters ----------
+  const WIKI_API = 'https://escapefromtarkov.fandom.com/api.php?format=json&formatversion=2&origin=*&';
+  /** wikitext -> plain text */
+  const wikiClean = (s) => String(s || '')
+    .replace(/<gallery[\s\S]*?<\/gallery>/gi, ' ').replace(/(^|\n)\s*(?:\[\[)?File:[^\n]*/gi, '$1')
+    .replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\{\{[^}]*\}\}/g, '')
+    .replace(/'''?/g, '').replace(/\s+/g, ' ').trim();
+  /** text of a "==Name==" section */
+  function wikiSection(text, name) {
+    const re = new RegExp('(^|\\n)==\\s*' + name + '\\s*==[^\\n]*\\n', 'i');
+    const m = re.exec(text || '');
+    if (!m) return '';
+    const start = m.index + m[0].length;
+    const next = text.slice(start).search(/\n==[^=]/);
+    return next < 0 ? text.slice(start) : text.slice(start, start + next);
+  }
+  const wikiLinks = (s) => [...String(s || '').matchAll(/\[\[([^\]|#]+)(#[^\]|]*)?(\|[^\]]*)?\]\]/g)].map((m) => m[1].trim().replace(/_/g, ' '));
+
+  /** apply wiki data to the quest list */
   function applyWiki(data) {
     DB.wikiLL = data.ll || {};
     const hist = new Set(data.hist || []);
     DB.hidden = new Set(DB.allTasks.filter((t) => hist.has(wikiTitle(t))).map((t) => t.id));
     DB.tasks = DB.allTasks.filter((t) => !DB.hidden.has(t.id));
+    DB.story = (data.story || []).map((c) => parseChapter(c));
+    orderStory();
+    const chapterByName = new Map();
+    for (const c of DB.story) { chapterByName.set(c.title.toLowerCase(), c); chapterByName.set(c.name.toLowerCase(), c); }
+    const byTitle = new Map();
+    for (const t of DB.tasks) { byTitle.set(wikiTitle(t).toLowerCase(), t); byTitle.set(DB.t(t.name).toLowerCase(), t); }
+    const traderByName = new Map(Object.values(DB.traders).map((tr) => [DB.t(tr.name).toLowerCase(), tr]));
+    DB.extraReq = new Map();
+    DB.special = new Map();
+    for (const t of DB.tasks) {
+      const title = wikiTitle(t);
+      const prev = (data.prev || {})[title] || '';
+      const reqText = (data.reqText || {})[title] || '';
+      const have = new Set((t.taskRequirements || []).map((r) => r.task));
+      const extra = [];
+      const specials = [];
+      // one requirement source line at a time: "or" between quests = any one of them
+      const lines = (reqText ? reqText.split('\n') : [prev]).map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        const plain = wikiClean(line).replace(/^\*+\s*/, '');
+        const links = wikiLinks(line).map((x) => x.toLowerCase()).filter((x) => x !== title.toLowerCase());
+        const quests = links.map((x) => byTitle.get(x)).filter((q) => q && q.id !== t.id && DB.t(q.name) !== DB.t(t.name));
+        const chapter = links.map((x) => chapterByName.get(x)).find(Boolean);
+        const ll = plain.match(/loyalty level (\d)/i);
+        const lvl = plain.match(/(?:must be|reach)\s+(?:player\s+)?level (\d+)/i);
+        if (ll) {
+          const traders = links.map((x) => traderByName.get(x)).filter(Boolean);
+          for (const tr of traders) extra.push({ trader: tr.id, value: +ll[1], kind: 'trader' });
+          if (traders.length) continue;
+        }
+        if (lvl) { extra.push({ level: +lvl[1], kind: 'level' }); continue; }
+        if (chapter) { extra.push({ chapter: chapter.title, text: plain, kind: 'story' }); continue; }
+        if (quests.length) {
+          const accept = /^accept\b/i.test(plain);
+          const status = accept ? ['active'] : ['complete'];
+          if (quests.length > 1 && /\bor\b/i.test(plain)) {
+            if (!quests.some((q) => have.has(q.id))) extra.push({ anyOf: quests.map((q) => q.id), status });
+          } else {
+            for (const q of quests) if (!have.has(q.id)) { extra.push({ task: q.id, status }); have.add(q.id); }
+          }
+          continue;
+        }
+        if (!reqText) {
+          // "previous" field without quest links (e.g. "See requirements" with no section found)
+          if (plain && !/^(none|-)$/i.test(plain)) specials.push('vedi la wiki');
+          continue;
+        }
+        if (/complete the quests/i.test(plain)) continue;
+        if (plain.length > 3) specials.push(plain);
+      }
+      if (extra.length) DB.extraReq.set(t.id, extra);
+      if (specials.length) DB.special.set(t.id, specials.join(' · '));
+    }
     metaCache = null;
     depMap = null;
   }
+
+  // ---------- main story chapters ----------
+  function parseChapter(c) {
+    const steps = [];
+    for (const raw of wikiSection(c.text, 'Objectives').split('\n')) {
+      const m = raw.match(/^(\*+)\s*(.*)$/);
+      if (!m) continue;
+      let text = wikiClean(m[2]);
+      const optional = /\(optional\)/i.test(text);
+      text = text.replace(/\(optional\)\s*/i, '').trim();
+      if (text) steps.push({ text, depth: m[1].length - 1, optional });
+    }
+    return {
+      title: c.title,
+      name: c.title.replace(/\s*\(story chapter\)\s*$/i, ''),
+      requirements: wikiClean(wikiSection(c.text, 'Requirements')),
+      requires: wikiLinks(wikiSection(c.text, 'Requirements')),
+      steps,
+    };
+  }
+  /** chapters ordered by the chapter their requirements mention (Tour first) */
+  function orderStory() {
+    const names = new Map(DB.story.map((c) => [c.title.toLowerCase(), c]));
+    for (const c of DB.story) c.after = c.requires.map((x) => names.get(x.toLowerCase())).filter((x) => x && x !== c);
+    const out = [], seen = new Set();
+    const visit = (c, stack = new Set()) => {
+      if (seen.has(c) || stack.has(c)) return;
+      stack.add(c);
+      for (const p of c.after) visit(p, stack);
+      seen.add(c); out.push(c);
+    };
+    // Tour starts automatically; The Ticket is the finale; the other chapters run in parallel
+    const first = (c) => /automatically/i.test(c.requirements);
+    const rank = (c) => (first(c) ? 0 : c.after.some(first) ? 0.5 : /^the ticket$/i.test(c.name) ? 2 : 1);
+    for (const c of [...DB.story].sort((a, b) => rank(a) - rank(b) || a.after.length - b.after.length || a.name.localeCompare(b.name))) visit(c);
+    out.sort((a, b) => rank(a) - rank(b));
+    DB.story = out;
+  }
+
   DB.loadWikiLL = async function (force) {
-    const cached = await cacheGet('wiki2');
+    const cached = await cacheGet('wiki4');
     if (!force && cached && Date.now() - cached.time < 7 * 24 * 3600 * 1000) { applyWiki(cached.json); return true; }
     try {
       const titles = [...new Set(DB.allTasks.map(wikiTitle).filter(Boolean))];
       const out = {};
       const hist = [];
+      const prev = {};
       const batches = [];
       for (let i = 0; i < titles.length; i += 50) batches.push(titles.slice(i, i + 50));
-      await Promise.all(batches.map(async (b) => {
-        const url = 'https://escapefromtarkov.fandom.com/api.php?action=query&prop=revisions&rvprop=content&rvslots=main' +
-          '&rvsection=0&redirects=1&format=json&formatversion=2&origin=*&titles=' + encodeURIComponent(b.join('|'));
-        const j = await (await fetch(url)).json();
-        const back = {};
-        for (const n of (j.query && j.query.normalized) || []) back[n.to] = n.from;
-        for (const r of (j.query && j.query.redirects) || []) back[r.to] = back[r.from] || r.from;
-        for (const pg of (j.query && j.query.pages) || []) {
-          const text = (pg.revisions && pg.revisions[0] && pg.revisions[0].slots && pg.revisions[0].slots.main.content) || '';
-          if (/\{\{\s*Historical content/i.test(text)) {
-            hist.push(pg.title);
-            if (back[pg.title]) hist.push(back[pg.title]);
+      const query = async (params, list) => {
+        const res = {};
+        for (let i = 0; i < list.length; i += 50) {
+          const j = await (await fetch(WIKI_API + params + '&titles=' + encodeURIComponent(list.slice(i, i + 50).join('|')))).json();
+          const back = {};
+          for (const n of (j.query && j.query.normalized) || []) back[n.to] = n.from;
+          for (const r of (j.query && j.query.redirects) || []) back[r.to] = back[r.from] || r.from;
+          for (const pg of (j.query && j.query.pages) || []) {
+            const text = (pg.revisions && pg.revisions[0] && pg.revisions[0].slots && pg.revisions[0].slots.main.content) || '';
+            res[pg.title] = text;
+            if (back[pg.title]) res[back[pg.title]] = text;
           }
-          const m = text.match(/\|\s*LL requirement\s*=\s*([^\n|]*)/i);
-          if (!m) continue;
-          const v = parseInt(m[1], 10);
-          const val = Number.isFinite(v) ? v : 0;
-          out[pg.title] = val;
-          if (back[pg.title]) out[back[pg.title]] = val;
         }
-      }));
+        return res;
+      };
+      const heads = {};
+      await Promise.all(batches.map(async (b) => Object.assign(heads, await query('action=query&prop=revisions&rvprop=content&rvslots=main&rvsection=0&redirects=1', b))));
+      for (const [title, text] of Object.entries(heads)) {
+        if (/\{\{\s*Historical content/i.test(text)) hist.push(title);
+        const pv = text.match(/\|\s*previous\s*=([^\n]*)/i);
+        if (pv && pv[1].trim()) prev[title] = pv[1].trim();
+        const m = text.match(/\|\s*LL requirement\s*=\s*([^\n|]*)/i);
+        if (!m) continue;
+        const v = parseInt(m[1], 10);
+        out[title] = Number.isFinite(v) ? v : 0;
+      }
       if (!Object.keys(out).length) throw new Error('empty');
-      const data = { ll: out, hist };
+      // quests that send to their "Requirements" section, and the story chapters
+      const special = Object.keys(prev).filter((k) => /#\s*requirements|see requirements/i.test(prev[k]));
+      let chapters = [];
+      try {
+        const cat = await (await fetch(WIKI_API + 'action=query&list=categorymembers&cmlimit=100&cmtitle=' + encodeURIComponent('Category:Story chapters'))).json();
+        chapters = ((cat.query && cat.query.categorymembers) || []).map((m) => m.title).filter((x) => !/^story chapters$/i.test(x) && !/:/.test(x));
+      } catch (e) { /* story is optional */ }
+      const full = await query('action=query&prop=revisions&rvprop=content&rvslots=main&redirects=1', [...new Set([...special, ...chapters])]);
+      const reqText = {};
+      for (const k of special) if (full[k]) reqText[k] = wikiSection(full[k], 'Requirements');
+      const story = chapters.filter((c) => full[c]).map((c) => ({ title: c, text: wikiSection(full[c], 'Requirements') ? '==Requirements==\n' + wikiSection(full[c], 'Requirements') + '\n==Objectives==\n' + wikiSection(full[c], 'Objectives') : full[c] }));
+      const data = { ll: out, hist, prev, reqText, story };
       applyWiki(data);
-      await cacheSet('wiki2', { time: Date.now(), json: data });
+      await cacheSet('wiki4', { time: Date.now(), json: data });
       return true;
     } catch (e) {
       if (cached) { applyWiki(cached.json); return true; }
@@ -374,7 +518,7 @@
       if (doneSet.has(id)) continue;
       doneSet.add(id); changed.push(id);
       const t = DB.taskById[id];
-      for (const r of (t && t.taskRequirements) || []) if ((r.status || []).includes('complete') && !DB.hidden.has(r.task)) stack.push(r.task);
+      for (const r of t ? DB.reqs(t) : []) if (r.task && (r.status || []).includes('complete') && !DB.hidden.has(r.task)) stack.push(r.task);
     }
     DB.saveProfile();
     return changed;
@@ -384,15 +528,40 @@
     if (doneSet.has(t.id)) return { status: 'done', why: [] };
     const why = [];
     if ((t.minPlayerLevel || 0) > DB.settings.playerLevel) why.push('Livello ' + t.minPlayerLevel);
-    for (const r of t.taskRequirements || []) {
+    let planned = null;
+    const seenWhy = new Set();
+    for (const r of DB.reqs(t)) {
       const st = r.status || [];
+      if (r.kind === 'trader') {
+        if (DB.traderLevel(r.trader) < r.value) why.push(DB.traderName(r.trader) + ' LL' + r.value);
+        continue;
+      }
+      if (r.kind === 'level') {
+        if (DB.settings.playerLevel < r.level) why.push('Livello ' + r.level);
+        continue;
+      }
+      if (r.kind === 'story') {
+        if (!DB.storyReqMet(r.chapter, r.text)) why.push('Storia «' + DB.storyName(r.chapter) + '»: ' + r.text);
+        continue;
+      }
+      if (r.anyOf) {
+        if (r.anyOf.some((id) => doneSet.has(id) || (DB.hidden && DB.hidden.has(id)))) continue;
+        why.push('Prima una tra: ' + r.anyOf.map(DB.taskName).join(' / '));
+        continue;
+      }
       if (doneSet.has(r.task) || (DB.hidden && DB.hidden.has(r.task))) continue;
       if (st.length === 1 && st[0] === 'active') {
-        const pre = DB.taskById[r.task];
-        if (pre && DB.taskStatus(pre).status === 'available') continue;
+        // needs the other quest accepted: counts once it is selected in the planner (or completed)
+        if (!planned) planned = plannedSet();
+        if (planned.has(r.task)) continue;
+        why.push('Accetta prima: ' + DB.taskName(r.task));
+        continue;
       }
       why.push('Prima: ' + DB.taskName(r.task));
     }
+    const special = DB.special.get(t.id);
+    const needsSpecial = !!special && !(DB.profile.unlocked && DB.profile.unlocked[t.id]);
+    if (needsSpecial) why.push('Requisito speciale: ' + special);
     for (const r of t.traderRequirements || []) {
       if (r.requirementType === 'level' && DB.traderLevel(r.trader) < r.value) why.push(DB.traderName(r.trader) + ' LL' + r.value);
     }
@@ -404,22 +573,69 @@
       if (lvl === 0) why.push(DB.traderName(t.trader) + ' non disponibile');
       else if (m.llExplicit && lvl < m.ll && !why.some((w) => w.startsWith(DB.traderName(t.trader) + ' LL'))) why.push(DB.traderName(t.trader) + ' LL' + m.ll);
     }
-    return { status: why.length ? 'locked' : 'available', why };
+    const uniq = why.filter((w) => !seenWhy.has(w) && seenWhy.add(w));
+    return { status: uniq.length ? 'locked' : 'available', why: uniq, special: needsSpecial };
   };
+  // ---------- main story progress (steps ticked by hand) ----------
+  const storyKey = (title) => title;
+  DB.storyName = (title) => { const c = DB.story.find((x) => x.title === title); return c ? c.name : title; };
+  DB.storyDone = (title) => new Set((DB.profile.story || {})[storyKey(title)] || []);
+  DB.setStoryStep = (title, idx, yes) => {
+    if (!DB.profile.story) DB.profile.story = {};
+    const set = DB.storyDone(title);
+    if (yes) set.add(idx); else set.delete(idx);
+    DB.profile.story[storyKey(title)] = [...set].sort((a, b) => a - b);
+    DB.version = (DB.version || 0) + 1;
+    DB.saveProfile();
+  };
+  DB.setStoryChapter = (title, yes) => {
+    const c = DB.story.find((x) => x.title === title);
+    if (!c) return;
+    if (!DB.profile.story) DB.profile.story = {};
+    DB.profile.story[storyKey(title)] = yes ? c.steps.map((_, i) => i) : [];
+    DB.version = (DB.version || 0) + 1;
+    DB.saveProfile();
+  };
+  DB.storyProgress = (c) => {
+    const done = DB.storyDone(c.title);
+    const req = c.steps.map((st, i) => ({ st, i })).filter((x) => !x.st.optional);
+    return { done: req.filter((x) => done.has(x.i)).length, total: req.length };
+  };
+  const words = (s) => new Set(String(s).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 3));
+  /** a story requirement is met when the matching step (or any later one) is ticked, or the whole chapter is */
+  DB.storyReqMet = (title, text) => {
+    const c = DB.story.find((x) => x.title === title);
+    if (!c) return false;
+    const done = DB.storyDone(title);
+    const pr = DB.storyProgress(c);
+    if (pr.total && pr.done >= pr.total) return true;
+    const w = words(text);
+    let best = -1, bestScore = 0;
+    c.steps.forEach((st, i) => {
+      const sw = words(st.text);
+      let n = 0;
+      for (const x of w) if (sw.has(x)) n++;
+      const score = n / Math.max(1, Math.min(w.size, sw.size));
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    if (best < 0 || bestScore < 0.4) return false;
+    return [...done].some((i) => i >= best);
+  };
+
   DB.stationLevel = (id) => DB.profile.hideout[id] || 0;
   DB.setStationLevel = (id, lvl) => { DB.profile.hideout[id] = lvl; DB.saveProfile(); };
 
   /** backup of everything the user entered */
   DB.exportProfile = () => ({
     app: 'tarkov-helper', version: 1, date: new Date().toISOString(),
-    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {} },
+    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {}, unlocked: DB.profile.unlocked || {}, story: DB.profile.story || {} },
     selectedQuests: JSON.parse(localStorage.getItem('th-quests') || '[]'),
   });
   DB.importProfile = (data) => {
     if (!data || data.app !== 'tarkov-helper') throw new Error('File non valido');
     if (data.settings) { DB.settings = Object.assign(defaults(), data.settings); DB.saveSettings(); }
     if (data.profile) {
-      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {} }, data.profile);
+      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {} }, data.profile);
       doneSet = new Set(DB.profile.done); metaCache = null; DB.saveProfile();
     }
     if (data.selectedQuests) localStorage.setItem('th-quests', JSON.stringify(data.selectedQuests));

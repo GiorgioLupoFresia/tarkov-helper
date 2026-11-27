@@ -204,6 +204,8 @@
         </section>
         </div>
         <div class="actions"><button id="s-save" class="primary">Salva impostazioni e LL</button> <span id="s-msg"></span></div>
+        <h3>Storia principale</h3>
+        <div id="st-list"></div>
         <h3>Quest completate</h3>
         <p class="hint">Spunta le quest che hai già finito: si salvano subito. Spuntandone una vengono segnate anche tutte quelle
         che la precedono (basta spuntare l'ultima di una catena); togliendo la spunta si tolgono anche quelle che ne dipendono.
@@ -224,6 +226,8 @@
         <div id="pq-unlocks"></div>
       </div>`;
     renderQuestChecklist(root);
+    // story progress can unlock quests: refresh the summary and unlocks when it changes
+    StoryUI.attach(root.querySelector('#st-list'), () => { root.querySelector('#s-summary').innerHTML = profileSummary(); });
     root.querySelector('#s-export').onclick = () => {
       const blob = new Blob([JSON.stringify(DB.exportProfile(), null, 2)], { type: 'application/json' });
       const a = document.createElement('a');

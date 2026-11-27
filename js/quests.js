@@ -268,7 +268,7 @@
                 <span class="q-name">${DB.esc(DB.t(t.name))}
                 <div class="q-meta">Liv. ${t.minPlayerLevel || 1}${m.llExplicit ? ` · richiede LL${m.ll}` : ''}${maps.length ? ' · ' + DB.esc([...new Set(maps)].join(', ')) : ''}</div>
                 ${m.tags.length ? `<div class="q-badges">${DB.questBadges(t)}</div>` : ''}
-                ${st.status === 'locked' ? `<div class="q-why">🔒 ${DB.esc(st.why.join(' · '))}</div>` : ''}</span>
+                ${st.status === 'locked' ? `<div class="q-why">🔒 ${DB.esc(st.why.join(' · '))}${st.special ? ` <a class="q-unlock" data-unlock="${t.id}" title="Hai già soddisfatto in gioco questo requisito">ce l'ho</a>` : ''}</div>` : ''}</span>
               </label>
               <button class="q-done" data-done="${t.id}" title="${st.status === 'done' ? 'Segna come NON completata' : 'Segna come completata'}">✓</button>
               <a href="${t.wikiLink}" target="_blank" rel="noopener" title="Apri sulla wiki">wiki</a>
@@ -292,9 +292,18 @@
       const cb = ev.target.closest('[data-q]');
       if (!cb) return;
       if (cb.checked) state.selected.add(cb.dataset.q); else state.selected.delete(cb.dataset.q);
-      save(); $('q-count').textContent = `${state.selected.size} selezionate`; renderRight();
+      // a selected (accepted) quest can unlock quests that require it to be active
+      save(); renderList(); renderRight();
     });
     $('q-list').addEventListener('click', (ev) => {
+      const u = ev.target.closest('[data-unlock]');
+      if (u) {
+        ev.preventDefault();
+        DB.setUnlocked(u.dataset.unlock, true);
+        $('q-toast').textContent = `Requisito segnato come soddisfatto: ${DB.taskName(u.dataset.unlock)}`;
+        renderList();
+        return;
+      }
       const b = ev.target.closest('[data-done]');
       if (!b) return;
       const id = b.dataset.done;
