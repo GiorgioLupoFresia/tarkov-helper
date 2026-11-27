@@ -74,6 +74,10 @@
     function draw() {
       const q = $('pq-search').value.trim().toLowerCase();
       const show = $('pq-show').value;
+      // remember where each trader list (and the page) was scrolled, redraw, then restore
+      const scrolls = {};
+      root.querySelectorAll('.pq-items[data-tid]').forEach((el) => { scrolls[el.dataset.tid] = el.scrollTop; });
+      const pageY = window.scrollY;
       $('pq-list').innerHTML = traders.map((tid) => {
         const all = byTrader.get(tid);
         const done = all.filter((t) => DB.isDone(t.id)).length;
@@ -88,7 +92,7 @@
             <b>${DB.esc(DB.traderName(tid))}</b><span class="src">${done} / ${all.length}</span>
             <span class="pq-btns"><a data-all="${tid}">tutte</a> · <a data-none="${tid}">nessuna</a></span></div>
           <div class="pq-bar"><div style="width:${(done / all.length) * 100}%"></div></div>
-          <div class="pq-items">${vis.map((t) => {
+          <div class="pq-items" data-tid="${tid}">${vis.map((t) => {
             const m = DB.questMeta(t);
             const head = m.ll !== lastLL ? (() => {
               const inLL = all.filter((x) => DB.questMeta(x).ll === m.ll);
@@ -101,8 +105,10 @@
           }).join('') || '<span class="src">—</span>'}</div>
         </div>`;
       }).join('');
+      root.querySelectorAll('.pq-items[data-tid]').forEach((el) => { if (scrolls[el.dataset.tid]) el.scrollTop = scrolls[el.dataset.tid]; });
       $('s-summary').innerHTML = profileSummary();
       drawUnlocks();
+      window.scrollTo(0, pageY);
     }
 
     function drawUnlocks() {

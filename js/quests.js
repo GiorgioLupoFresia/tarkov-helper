@@ -250,6 +250,7 @@
       const v = visible();
       const groups = new Map();
       for (const t of v) { if (!groups.has(t.trader)) groups.set(t.trader, []); groups.get(t.trader).push(t); }
+      const listTop = $('q-list').scrollTop;
       $('q-list').innerHTML = [...groups.entries()].map(([tid, ts]) => {
         const tr = DB.traders[tid];
         ts.sort((a, b) => DB.questMeta(a).ll - DB.questMeta(b).ll || (a.minPlayerLevel || 0) - (b.minPlayerLevel || 0) || DB.t(a.name).localeCompare(DB.t(b.name)));
@@ -275,6 +276,7 @@
           }).join('')}</div>`;
       }).join('') || '<div class="empty">Nessuna quest con questi filtri.</div>';
       $('q-count').textContent = `${state.selected.size} selezionate`;
+      $('q-list').scrollTop = listTop;
     }
     ['q-search', 'q-trader', 'q-mapf', 'q-ll', 'q-imp', 'q-status', 'q-onlysel'].forEach((id) => { $(id).oninput = renderList; $(id).onchange = renderList; });
     $('q-list').addEventListener('change', (ev) => {
