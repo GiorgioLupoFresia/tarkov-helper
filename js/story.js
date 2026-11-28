@@ -14,12 +14,12 @@
     root.innerHTML = `
       <p class="hint">${done} capitoli completati su ${DB.story.length}. Spunta gli obiettivi man mano che li completi:
       le quest che richiedono un passaggio della storia (es. capitolo Boreas) si sbloccano da sole.</p>
-      <div class="st-grid">${DB.story.map((c, ci) => {
+      <div class="st-grid">${[...DB.story].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })).map((c) => {
         const p = DB.storyProgress(c);
         const set = DB.storyDone(c.title);
         const complete = p.total && p.done >= p.total;
         return `<div class="st-card ${complete ? 'complete' : ''}">
-          <div class="st-head"><span class="st-num">${ci + 1}</span><b>${DB.esc(c.name)}</b>
+          <div class="st-head"><span class="st-num">${complete ? '✓' : DB.esc(c.name.charAt(0))}</span><b>${DB.esc(c.name)}</b>
             <span class="src">${p.done} / ${p.total}</span>
             <span class="pq-btns"><a data-stall="${DB.esc(c.title)}">tutto</a> · <a data-stnone="${DB.esc(c.title)}">niente</a></span></div>
           <div class="pq-bar"><div style="width:${p.total ? (p.done / p.total) * 100 : 0}%"></div></div>
