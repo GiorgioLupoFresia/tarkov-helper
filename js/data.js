@@ -569,6 +569,16 @@
       }
       why.push('Prima: ' + DB.taskName(r.task));
     }
+    // tiered unlocks inside a loyalty level: "complete N quests of this trader at this LL first"
+    // (tarkov.dev: otherRequirements of type globalVariable, a counter shared by the quests of the same trader/LL)
+    for (const o of t.otherRequirements || []) {
+      if (o.type !== 'globalVariable' || !(o.value > 0)) continue;
+      const ll = DB.questMeta(t).ll;
+      const tier = DB.tasks.filter((x) => x.trader === t.trader && x.id !== t.id && DB.questMeta(x).ll === ll);
+      const doneN = tier.filter((x) => doneSet.has(x.id)).length;
+      const need = o.compareMethod === '>' ? o.value + 1 : o.value;
+      if (doneN < need) why.push(`Completa ${need} quest di ${DB.traderName(t.trader)} LL${ll} (fatte ${doneN})`);
+    }
     const special = DB.special.get(t.id);
     const needsSpecial = !!special && !(DB.profile.unlocked && DB.profile.unlocked[t.id]);
     if (needsSpecial) why.push('Requisito speciale: ' + special);
