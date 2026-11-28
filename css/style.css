@@ -367,3 +367,6 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .q-chip-done:hover { background: var(--good); color: #102010; }
 .q-chip-done.small { padding: 0 6px; font-size: 10.5px; margin-left: 4px; }
 .leaflet-popup-content .q-chip-done { margin-top: 6px; }
+.brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.brand-logo { width: 30px; height: 30px; }
+.tbl .mid { color: #d8a83a; }

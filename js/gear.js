@@ -139,7 +139,29 @@
   }
 
   // ---------- UI ----------
+  /** tab with sections: full kit optimiser + catalogs sorted by price */
+  let gearView = localStorage.getItem('th-gear-view') || 'kit';
   function render(root) {
+    root.innerHTML = `<div class="subtabs" id="gv-tabs">
+        ${[['kit', 'Kit completo (budget)'], ['helmets', 'Caschi'], ['armor', 'Armature'], ['rigs', 'Tattici'], ['packs', 'Zaini']]
+          .map(([k, l]) => `<button data-gv="${k}" class="${gearView === k ? 'active' : ''}">${l}</button>`).join('')}
+      </div><div id="gv-body"></div>`;
+    const body = root.querySelector('#gv-body');
+    const show = () => {
+      root.querySelectorAll('#gv-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.gv === gearView));
+      if (gearView === 'kit') renderKit(body); else window.GearCatalog.render(body, gearView);
+    };
+    root.querySelector('#gv-tabs').onclick = (e) => {
+      const b = e.target.closest('[data-gv]');
+      if (!b) return;
+      gearView = b.dataset.gv;
+      localStorage.setItem('th-gear-view', gearView);
+      show();
+    };
+    show();
+  }
+
+  function renderKit(root) {
     const saved = JSON.parse(localStorage.getItem('th-gear-opts') || '{}');
     const wr = window.WeaponModule && window.WeaponModule.state.result;
     root.innerHTML = `

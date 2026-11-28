@@ -21,6 +21,8 @@ i prezzi si aggiornano da soli ogni 2 ore, il resto una volta al giorno. Il puls
 2. **Equipaggiamento**: armatura o tattico corazzato + piastre, tattico, elmetto + cuffie compatibili e zaino, ottimizzati
    sul budget con cursori per protezione, mobilità e capienza. Piastra frontale e posteriore obbligatorie, laterali mai di
    classe superiore alla frontale. Può sottrarre il costo della build arma.
+   Sezioni catalogo: **Caschi** e **Armature** filtrati per classe minima e ordinati per prezzo (per i plate carrier il
+   totale include le piastre più economiche della classe scelta), **Tattici** e **Zaini** per capienza minima.
 3. **Quest**: selezioni le quest (filtri per trader, mappa, Kappa, livello); ottieni la lista degli oggetti (FIR o
    acquistabili, con costo), le chiavi e gli oggetti quest, e per ogni mappa i punti degli obiettivi con un percorso
    consigliato. Clicca sulla mappa per impostare il punto di spawn e scegli l'estrazione finale.

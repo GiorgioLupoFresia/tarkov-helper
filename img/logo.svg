@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Tarkov Helper: original mark (hexagon + crosshair), not affiliated with Battlestate Games -->
+  <polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="#171a18" stroke="#c9a54b" stroke-width="4"/>
+  <circle cx="32" cy="32" r="13" fill="none" stroke="#c9a54b" stroke-width="3.5"/>
+  <line x1="32" y1="12" x2="32" y2="24" stroke="#c9a54b" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="32" y1="40" x2="32" y2="52" stroke="#c9a54b" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="12" y1="32" x2="24" y2="32" stroke="#c9a54b" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="40" y1="32" x2="52" y2="32" stroke="#c9a54b" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="3" fill="#d8dcd5"/>
+</svg>
