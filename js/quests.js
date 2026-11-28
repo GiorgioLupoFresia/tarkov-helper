@@ -223,6 +223,7 @@
           <div id="q-list" class="quest-list"></div>
         </aside>
         <section class="panel">
+          <div id="q-selbar" class="q-selbar"></div>
           <div id="q-views" class="subtabs"></div>
           <div id="q-body"></div>
         </section>
@@ -270,7 +271,7 @@
                 ${m.tags.length ? `<div class="q-badges">${DB.questBadges(t)}</div>` : ''}
                 ${st.status === 'locked' ? `<div class="q-why">🔒 ${DB.esc(st.why.join(' · '))}${st.special ? ` <a class="q-unlock" data-unlock="${t.id}" title="Hai già soddisfatto in gioco questo requisito">ce l'ho</a>` : ''}</div>` : ''}</span>
               </label>
-              <button class="q-done" data-done="${t.id}" title="${st.status === 'done' ? 'Segna come NON completata' : 'Segna come completata'}">✓</button>
+              <button class="q-done" data-done="${t.id}" title="${st.status === 'done' ? 'Segna come NON completata' : 'Segna come completata'}">${st.status === 'done' ? '✓ Fatta' : '✓ Fatta?'}</button>
               <a href="${t.wikiLink}" target="_blank" rel="noopener" title="Apri sulla wiki">wiki</a>
             </div>`;
           }).join('')}</div>`;
@@ -306,15 +307,28 @@
       }
       const b = ev.target.closest('[data-done]');
       if (!b) return;
-      const id = b.dataset.done;
+      toggleDone(b.dataset.done);
+    });
+    /** mark a quest done (or undo) from anywhere in this tab */
+    function toggleDone(id) {
       const nowDone = !DB.isDone(id);
       const changed = DB.setDone(id, nowDone);
       if (nowDone) for (const c of changed) state.selected.delete(c);
       save();
-      $('q-toast').textContent = nowDone
-        ? `Completata: ${DB.taskName(id)}` + (changed.length > 1 ? ` (+ ${changed.length - 1} quest precedenti)` : '')
+      const msg = nowDone
+        ? `✓ Completata: ${DB.taskName(id)}` + (changed.length > 1 ? ` (+ ${changed.length - 1} quest precedenti)` : '') + ' — le quest sbloccate ora compaiono nella lista.'
         : `Rimessa da fare: ${DB.taskName(id)}`;
+      $('q-toast').textContent = msg;
       renderList(); renderRight();
+      const sb = $('q-selbar-msg');
+      if (sb) sb.textContent = msg;
+    }
+    // done buttons in the right panel (selected bar, route list, map popups)
+    root.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-done-r]');
+      if (b) { ev.preventDefault(); toggleDone(b.dataset.doneR); return; }
+      const x = ev.target.closest('[data-unsel]');
+      if (x) { state.selected.delete(x.dataset.unsel); save(); renderList(); renderRight(); }
     });
     $('q-selall').onclick = () => { for (const t of visible()) if (!DB.isDone(t.id)) state.selected.add(t.id); save(); renderList(); renderRight(); };
     $('q-clear').onclick = () => { state.selected.clear(); save(); renderList(); renderRight(); };
@@ -329,6 +343,9 @@
 
     function renderRight() {
       const tasks = selectedTasks();
+      $('q-selbar').innerHTML = tasks.length ? `<span class="src">Quest selezionate:</span> ${tasks.map((t) => `<span class="q-chip">${DB.esc(DB.t(t.name))}
+          <button class="q-chip-done" data-done-r="${t.id}" title="Segna come completata">✓ Fatta</button><a data-unsel="${t.id}" title="Togli dalla selezione">×</a></span>`).join('')}
+          <span id="q-selbar-msg" class="pq-toast"></span>` : '';
       // map tabs with objective counts
       const metas = [];
       for (const g of DB.mapMeta) {
@@ -424,6 +441,11 @@
         else map.fitBounds(bounds(meta.bounds));
       }
       map.on('moveend', () => { state.vp = { key: meta.key, center: map.getCenter(), zoom: map.getZoom() }; });
+      // Leaflet stops clicks inside popups from bubbling: wire the "done" button when a popup opens
+      map.on('popupopen', (e) => {
+        const btn = e.popup.getElement() && e.popup.getElement().querySelector('[data-done-r]');
+        if (btn) btn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); map.closePopup(); toggleDone(btn.dataset.doneR); };
+      });
       try { await addBaseLayer(map, meta); } catch (e) { console.warn('map layer', e); }
       if (state.lmap !== map) return;
 
@@ -458,7 +480,7 @@
         if (p.outline && p.outline.length > 2) L.polygon(p.outline.map(pos), { color: '#c9a54b', weight: 1, fillOpacity: 0.15 }).addTo(map);
         const icon = L.divIcon({ className: 'num-marker', html: String(i + 1), iconSize: [26, 26] });
         L.marker(pos(p.pos), { icon }).addTo(map)
-          .bindPopup(`<b>${i + 1}. ${DB.esc(DB.t(p.task.name))}</b><br>${DB.esc(objText(p.o))}<br><span class="src">${DB.esc(DB.traderName(p.task.trader))}</span>`);
+          .bindPopup(`<b>${i + 1}. ${DB.esc(DB.t(p.task.name))}</b><br>${DB.esc(objText(p.o))}<br><span class="src">${DB.esc(DB.traderName(p.task.trader))}</span><br><button class="q-chip-done" data-done-r="${p.task.id}">✓ Quest completata</button>`);
         line.push(pos(p.pos));
       });
       if (endEx) line.push(pos(endEx.position));
@@ -467,7 +489,7 @@
       let total = 0, prev = state.start;
       const items = order.map((p, i) => {
         const d = prev ? dist(prev, p.pos) : 0; total += d; prev = p.pos;
-        return `<li><b>${DB.esc(DB.t(p.task.name))}</b><small>${DB.esc(objText(p.o))}${d ? ` · ~${Math.round(d)} m` : ''}</small></li>`;
+        return `<li><b>${DB.esc(DB.t(p.task.name))}</b> <button class="q-chip-done small" data-done-r="${p.task.id}" title="Segna la quest come completata">✓ Fatta</button><small>${DB.esc(objText(p.o))}${d ? ` · ~${Math.round(d)} m` : ''}</small></li>`;
       }).join('');
       if (endEx && prev) total += dist(prev, endEx.position);
       $('q-route').innerHTML = `
