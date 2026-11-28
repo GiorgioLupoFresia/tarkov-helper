@@ -767,9 +767,12 @@
     const fp = DB.fleaPrice(it);
     const own = DB.ownPrice(id);
     if (own) out.push({ kind: 'own', price: own, label: 'Prezzo inserito da te', ok: true, why: '' });
-    if (!fp && (it.lastOfferCount || 0) > 0) {
-      // tarkov.dev saw offers but has no price (it marks the item as not sellable on the flea)
-      out.push({ kind: 'flea', price: null, label: 'Flea', ok: false, why: 'prezzo non disponibile nei dati di tarkov.dev: inseriscilo tu se lo vedi in gioco' });
+    if (!fp && ((it.lastOfferCount || 0) > 0 || DB.props(it).propertiesType === 'ItemPropertiesAmmo')) {
+      // tarkov.dev has no flea price (for ammo it only tracks packs, never loose rounds)
+      out.push({ kind: 'flea', price: null, label: DB.props(it).propertiesType === 'ItemPropertiesAmmo' ? 'Flea (colpi sfusi)' : 'Flea', ok: false,
+        why: DB.props(it).propertiesType === 'ItemPropertiesAmmo'
+          ? 'tarkov.dev rileva solo le confezioni, non i colpi sfusi: inserisci il prezzo che vedi in gioco'
+          : 'prezzo non disponibile nei dati di tarkov.dev: inseriscilo tu se lo vedi in gioco' });
     }
     if (fp && !(it.types || []).includes('noFlea')) {
       const lvl = Math.max(DB.flea.minPlayerLevel || 15, it.minLevelForFlea || 0);
@@ -804,14 +807,14 @@
         const lvl = Math.max(DB.flea.minPlayerLevel || 15, pack.minLevelForFlea || 0);
         const stale = DB.fleaUnreliable(pack);
         const ok = s.flea && s.playerLevel >= lvl && !stale;
-        out.push({ kind: 'flea', price: pf / count, label: `Flea: confezione da ${count}`, ok, why: ok ? '' : (!s.flea ? 'Flea disattivato' : s.playerLevel < lvl ? 'Flea dal livello ' + lvl : stale) });
+        out.push({ kind: 'flea', price: pf / count, label: `Flea: confezione da ${count} (${DB.rub(pf)} in tutto)`, ok, why: ok ? '' : (!s.flea ? 'Flea disattivato' : s.playerLevel < lvl ? 'Flea dal livello ' + lvl : stale) });
       }
       for (const o of pack.buyFromTrader || []) {
         if (!o.priceRUB) continue;
         const lvlOk = DB.traderLevel(o.trader) >= o.minTraderLevel;
         const qOk = !o.taskUnlock || doneSet.has(o.taskUnlock);
         out.push({ kind: 'trader', price: o.priceRUB / count, trader: o.trader, level: o.minTraderLevel, limit: o.buyLimit,
-          label: `${DB.traderName(o.trader)} LL${o.minTraderLevel}: confezione da ${count}`, ok: lvlOk && qOk,
+          label: `${DB.traderName(o.trader)} LL${o.minTraderLevel}: confezione da ${count} (${DB.rub(o.priceRUB)} in tutto)`, ok: lvlOk && qOk,
           why: !lvlOk ? 'serve LL' + o.minTraderLevel : !qOk ? 'serve la quest ' + DB.taskName(o.taskUnlock) : '' });
       }
     }
