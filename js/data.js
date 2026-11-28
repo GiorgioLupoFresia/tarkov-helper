@@ -184,7 +184,7 @@
   const defaults = () => ({
     playerLevel: 15,
     flea: true,
-    fleaPrice: 'low',          // 'low' (last lowest offer) | 'avg' (24h average)
+    fleaPrice: 'avg',          // 'avg' (24h average, closer to what you pay) | 'low' (last lowest offer)
     autoRefresh: true,         // check for new prices before every calculation
     fleaStrict: true,          // ignore flea prices that are stale or have too few offers
     faction: '',               // 'BEAR' | 'USEC' | '' (unknown: show both)
@@ -192,6 +192,8 @@
     traders: {},               // normalizedName -> loyalty level (0 = not available)
   });
   DB.settings = Object.assign(defaults(), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+  // the lowest offer is often gone by the time you open the flea: switch existing profiles to the 24h average once
+  if (!DB.settings.priceFix1) { DB.settings.fleaPrice = 'avg'; DB.settings.priceFix1 = true; localStorage.setItem(SETTINGS_KEY, JSON.stringify(DB.settings)); }
   DB.saveSettings = () => { DB.version = (DB.version || 0) + 1; if (DB.allTasks) applyTaskFilter(); localStorage.setItem(SETTINGS_KEY, JSON.stringify(DB.settings)); priceCache = {}; };
 
   /** traders that actually sell things, with their max loyalty level */

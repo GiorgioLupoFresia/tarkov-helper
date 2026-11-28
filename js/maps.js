@@ -15,7 +15,8 @@
       metas.push({ main, ids, name: DB.mapName(ids[0]) });
     }
     metas.sort((a, b) => a.name.localeCompare(b.name));
-    const saved = Object.assign({ map: 'customs', layers: { pmc: true, scav: false, transit: true, boss: true, loot: true, hazard: true, locks: false }, loot: DEFAULT_LOOT }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+    const saved = Object.assign({ map: 'customs', layers: { names: true, pmc: true, scav: false, transit: true, boss: true, loot: true, hazard: true, locks: false }, loot: DEFAULT_LOOT }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+    if (saved.layers.names === undefined) saved.layers.names = true;  // older saved settings
     const lootNames = [...new Set(Object.values(DB.containerTypes).map((c) => DB.t(c.name)))].sort();
     root.innerHTML = `
       <div class="map-wrap maps-tab">
@@ -23,7 +24,7 @@
         <div class="panel map-ctrl">
           <label>Mappa<select id="mp-sel">${metas.map((m) => `<option value="${m.main.key}" ${m.main.key === saved.map ? 'selected' : ''}>${DB.esc(m.name)}</option>`).join('')}</select></label>
           <div class="mp-layers">
-            ${[['pmc', 'Estrazioni PMC / condivise'], ['scav', 'Estrazioni Scav'], ['transit', 'Transiti verso altre mappe'], ['boss', 'Boss'], ['loot', 'Contenitori di loot'], ['hazard', 'Mine e zone pericolose'], ['locks', 'Porte chiuse (chiavi)']]
+            ${[['names', 'Nomi di uscite e transiti sempre visibili'], ['pmc', 'Estrazioni PMC / condivise'], ['scav', 'Estrazioni Scav'], ['transit', 'Transiti verso altre mappe'], ['boss', 'Boss'], ['loot', 'Contenitori di loot'], ['hazard', 'Mine e zone pericolose'], ['locks', 'Porte chiuse (chiavi)']]
               .map(([k, l]) => `<label class="check"><input type="checkbox" data-layer="${k}" ${saved.layers[k] ? 'checked' : ''}> ${l}</label>`).join('')}
           </div>
           <details id="mp-loot-box"><summary>Tipi di contenitori</summary>
@@ -67,9 +68,9 @@
         if ((isScav && !o.layers.scav) || (!isScav && !o.layers.pmc)) continue;
         const req = [];
         if (e.transferItem) req.push('si paga: ' + (e.transferItem.item === DB.ROUBLES ? DB.rub(e.transferItem.count) : (e.transferItem.count || 1) + '× ' + DB.itemName(e.transferItem.item)));
-        const icon = L.divIcon({ className: 'ext-marker' + (isScav ? ' scav' : ''), iconSize: [12, 12] });
-        L.marker(pos(e.position), { icon }).addTo(map)
-          .bindTooltip(DB.t(e.name), { className: 'ext-label', direction: 'top' })
+        const icon = L.divIcon({ className: 'ext-marker exit' + (isScav ? ' scav' : e.faction === 'shared' ? ' shared' : ''), html: '⇥', iconSize: [18, 18] });
+        L.marker(pos(e.position), { icon, zIndexOffset: 500 }).addTo(map)
+          .bindTooltip(DB.t(e.name) + (req.length ? ' · ' + req.join(' · ').replace('si paga: ', '') : ''), { className: 'ext-label', direction: 'top', offset: [0, -8], permanent: o.layers.names !== false })
           .bindPopup(`<b>${DB.esc(DB.t(e.name))}</b><br>${isScav ? 'Solo Scav' : e.faction === 'shared' ? 'PMC e Scav' : 'Solo PMC'}${req.length ? '<br>' + req.map(DB.esc).join('<br>') : ''}`);
         if (!isScav) info.push(`<li><b>${DB.esc(DB.t(e.name))}</b><small>${e.faction === 'shared' ? 'PMC e Scav' : 'PMC'}${req.length ? ' · ' + DB.esc(req.join(' · ')) : ''}</small></li>`);
       }
@@ -77,8 +78,8 @@
       if (o.layers.transit) for (const mp of maps) for (const t of mp.transits || []) {
         if (!t.position || !once('tr' + t.id)) continue;
         const to = DB.mapName(t.map);
-        L.circleMarker(pos(t.position), { radius: 7, color: '#8fb3c9', fillColor: '#2b4a5c', fillOpacity: 0.9, weight: 2 }).addTo(map)
-          .bindTooltip('Transito → ' + to).bindPopup(`<b>Transito verso ${DB.esc(to)}</b>${t.description ? '<br>' + DB.esc(DB.t(t.description)) : ''}${t.conditions ? '<br><span class="src">' + DB.esc(DB.t(t.conditions)) + '</span>' : ''}`);
+        L.marker(pos(t.position), { icon: L.divIcon({ className: 'ext-marker transit', html: '↪', iconSize: [18, 18] }), zIndexOffset: 400 }).addTo(map)
+          .bindTooltip('Transito → ' + to, { className: 'ext-label transit', direction: 'top', offset: [0, -8], permanent: o.layers.names !== false }).bindPopup(`<b>Transito verso ${DB.esc(to)}</b>${t.description ? '<br>' + DB.esc(DB.t(t.description)) : ''}${t.conditions ? '<br><span class="src">' + DB.esc(DB.t(t.conditions)) + '</span>' : ''}`);
       }
       // bosses
       const bossInfo = [];

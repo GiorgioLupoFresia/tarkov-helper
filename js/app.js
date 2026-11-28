@@ -181,8 +181,8 @@
             <select id="s-prestige">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${(s.prestige || 0) === n ? 'selected' : ''}>${n ? 'Prestige ' + n : 'Nessun Prestige'}</option>`).join('')}</select></label>
           <label>Prezzo Flea da usare
             <select id="s-fleaprice">
-              <option value="low" ${s.fleaPrice === 'low' ? 'selected' : ''}>Offerta più bassa attuale</option>
-              <option value="avg" ${s.fleaPrice === 'avg' ? 'selected' : ''}>Media ultime 24h</option>
+              <option value="avg" ${s.fleaPrice === 'avg' ? 'selected' : ''}>Media ultime 24h (consigliato: vicino a quello che paghi)</option>
+              <option value="low" ${s.fleaPrice === 'low' ? 'selected' : ''}>Offerta più bassa vista (spesso già sparita)</option>
             </select>
           </label>
           <label class="check"><input id="s-flea" type="checkbox" ${s.flea ? 'checked' : ''}> Uso il Flea Market (sbloccato dal livello ${DB.flea.minPlayerLevel || 15})</label>
