@@ -63,6 +63,9 @@ per farne un backup su file e **Importa profilo** per ripristinarlo o spostarlo 
 
 ## Limiti noti
 
+- I prezzi Flea vengono usati solo se l'oggetto è stato visto sul Flea nelle ultime 6 ore con almeno 3 offerte
+  (disattivabile nel Profilo): un prezzo più vecchio o con 1–2 offerte spesso non è più disponibile in gioco.
+
 - Il prezzo dell'arma è quello del corpo base; le statistiche sono calcolate con le formule standard (ergonomia sommata,
   rinculo moltiplicato per la somma dei modificatori).
 - I plate carrier sono considerati vuoti: le piastre vengono scelte e pagate a parte.

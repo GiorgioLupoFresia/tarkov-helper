@@ -127,6 +127,9 @@
     DB.cats = {};
     for (const c of asList(d.itemCategories)) DB.cats[c.id] = c;
     DB.pricesLM = lm;
+    // most recent flea scan in the data: used to tell fresh prices from stale ones
+    DB.latestScan = 0;
+    for (const it of Object.values(DB.items)) { const t = Date.parse(it.lastScan) || 0; if (t > DB.latestScan) DB.latestScan = t; }
     DB.updated = lm ? new Date(lm).getTime() : Date.now();
     priceCache = {};
     window.dispatchEvent(new CustomEvent('th-prices', { detail: { updated: DB.updated } }));
@@ -178,6 +181,7 @@
     flea: true,
     fleaPrice: 'low',          // 'low' (last lowest offer) | 'avg' (24h average)
     autoRefresh: true,         // check for new prices before every calculation
+    fleaStrict: true,          // ignore flea prices that are stale or have too few offers
     traders: {},               // normalizedName -> loyalty level (0 = not available)
   });
   DB.settings = Object.assign(defaults(), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
@@ -655,6 +659,15 @@
     const low = it.lastLowPrice, avg = it.avg24hPrice;
     return DB.settings.fleaPrice === 'avg' ? (avg || low || null) : (low || avg || null);
   };
+  const FLEA_MAX_AGE = 6 * 3600 * 1000, FLEA_MIN_OFFERS = 3;
+  /** is the flea price something you can actually buy now? (seen in the last 6 h with at least 3 offers) */
+  DB.fleaUnreliable = function (it) {
+    if (!it || DB.settings.fleaStrict === false) return '';
+    const age = (DB.latestScan || Date.now()) - (Date.parse(it.lastScan) || 0);
+    if (age > FLEA_MAX_AGE) return 'nessuna offerta recente sul Flea (ultima vista ' + Math.round(age / 3600000) + ' h fa)';
+    if ((it.lastOfferCount || 0) < FLEA_MIN_OFFERS) return 'poche offerte sul Flea (' + (it.lastOfferCount || 0) + ')';
+    return '';
+  };
   /** Cheapest way to buy the item with the current settings, or null. */
   DB.bestOffer = function (id) {
     if (id in priceCache) return priceCache[id];
@@ -665,7 +678,7 @@
       const fleaLvl = Math.max(DB.flea.minPlayerLevel || 15, it.minLevelForFlea || 0);
       const noFlea = (it.types || []).includes('noFlea');
       const fp = DB.fleaPrice(it);
-      if (s.flea && !noFlea && fp && s.playerLevel >= fleaLvl) best = { price: fp, source: 'flea', label: 'Flea' };
+      if (s.flea && !noFlea && fp && s.playerLevel >= fleaLvl && !DB.fleaUnreliable(it)) best = { price: fp, source: 'flea', label: 'Flea' };
       for (const o of it.buyFromTrader || []) {
         if (!o.priceRUB) continue;
         if (o.minTraderLevel > DB.traderLevel(o.trader)) continue;
@@ -696,8 +709,9 @@
     const fp = DB.fleaPrice(it);
     if (fp && !(it.types || []).includes('noFlea')) {
       const lvl = Math.max(DB.flea.minPlayerLevel || 15, it.minLevelForFlea || 0);
-      const ok = s.flea && s.playerLevel >= lvl;
-      out.push({ kind: 'flea', price: fp, label: 'Flea', ok, why: ok ? '' : (s.flea ? 'Flea dal livello ' + lvl : 'Flea disattivato') });
+      const stale = DB.fleaUnreliable(it);
+      const ok = s.flea && s.playerLevel >= lvl && !stale;
+      out.push({ kind: 'flea', price: fp, label: 'Flea', ok, why: ok ? '' : (!s.flea ? 'Flea disattivato' : s.playerLevel < lvl ? 'Flea dal livello ' + lvl : stale) });
     }
     for (const o of it.buyFromTrader || []) {
       if (!o.priceRUB) continue;
@@ -724,8 +738,9 @@
       const pf = DB.fleaPrice(pack);
       if (pf && !(pack.types || []).includes('noFlea')) {
         const lvl = Math.max(DB.flea.minPlayerLevel || 15, pack.minLevelForFlea || 0);
-        const ok = s.flea && s.playerLevel >= lvl;
-        out.push({ kind: 'flea', price: pf / count, label: `Flea: confezione da ${count}`, ok, why: ok ? '' : (s.flea ? 'Flea dal livello ' + lvl : 'Flea disattivato') });
+        const stale = DB.fleaUnreliable(pack);
+        const ok = s.flea && s.playerLevel >= lvl && !stale;
+        out.push({ kind: 'flea', price: pf / count, label: `Flea: confezione da ${count}`, ok, why: ok ? '' : (!s.flea ? 'Flea disattivato' : s.playerLevel < lvl ? 'Flea dal livello ' + lvl : stale) });
       }
       for (const o of pack.buyFromTrader || []) {
         if (!o.priceRUB) continue;

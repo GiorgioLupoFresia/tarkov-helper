@@ -179,6 +179,7 @@
           </label>
           <label class="check"><input id="s-flea" type="checkbox" ${s.flea ? 'checked' : ''}> Uso il Flea Market (sbloccato dal livello ${DB.flea.minPlayerLevel || 15})</label>
           <label class="check"><input id="s-auto" type="checkbox" ${s.autoRefresh !== false ? 'checked' : ''}> Aggiorna i prezzi automaticamente prima di ogni calcolo</label>
+          <label class="check"><input id="s-strict" type="checkbox" ${s.fleaStrict !== false ? 'checked' : ''}> Ignora i prezzi Flea vecchi o con poche offerte (consigliato: solo offerte viste nelle ultime 6 ore e almeno 3)</label>
         </div>
         </section>
         <section class="pcard">
@@ -257,6 +258,7 @@
       s.flea = root.querySelector('#s-flea').checked;
       s.fleaPrice = root.querySelector('#s-fleaprice').value;
       s.autoRefresh = root.querySelector('#s-auto').checked;
+      s.fleaStrict = root.querySelector('#s-strict').checked;
       root.querySelectorAll('[data-trader]').forEach((sel) => { s.traders[sel.dataset.trader] = +sel.value; });
       DB.saveSettings();
       for (const k of Object.keys(rendered)) if (k !== 'settings') delete rendered[k];
