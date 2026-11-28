@@ -342,3 +342,14 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .boss-marker { color: #ff6b5a; font-size: 18px; text-shadow: 0 0 3px #000, 0 0 6px #000; display: flex; align-items: center; justify-content: center; }
 .lock-marker { font-size: 13px; text-shadow: 0 0 3px #000; }
 @media (max-width: 1000px) { .keep-layout { grid-template-columns: 1fr; } }
+
+/* exits on maps */
+.ext-marker.exit, .ext-marker.transit { width: 18px !important; height: 18px !important; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #0d1a0d; background: #7fbf6a; border: 2px solid #102010; box-shadow: 0 1px 4px #000c; }
+.ext-marker.exit.shared { background: #b9d86a; }
+.ext-marker.exit.scav { background: #c9a54b; color: #1a1508; }
+.ext-marker.transit { background: #8fb3c9; color: #0d1820; border-radius: 50%; }
+.ext-label { font-weight: 600; }
+.ext-label.end { background: #7fbf6a; color: #0d1a0d; }
+.ext-label.transit { color: #cfe4f1; }
+.q-exit-opts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 8px; }
+.q-exit-opts label.check { font-size: 12px; margin: 0; }

@@ -402,6 +402,11 @@
             <label>Partenza: <b id="q-start-lbl">${state.start ? 'punto sulla mappa' : 'non impostata'}</b><br>
               <span class="src">Clicca sulla mappa dove sei spawnato per impostarla.</span>
               ${state.start ? ' <a id="q-start-clear" class="ban">rimuovi</a>' : ''}</label>
+            <div class="q-exit-opts">
+              <label class="check"><input type="checkbox" id="q-show-names" ${state.exitNames !== false ? 'checked' : ''}> Nomi delle uscite</label>
+              <label class="check"><input type="checkbox" id="q-show-scav" ${state.exitScav ? 'checked' : ''}> Uscite Scav</label>
+              <label class="check"><input type="checkbox" id="q-show-transit" ${state.exitTransit !== false ? 'checked' : ''}> Transiti</label>
+            </div>
             <label>Estrazione finale
               <select id="q-end"><option value="">Nessuna</option>${pmcEx.map((e) => `<option value="${DB.esc(e.name)}" ${state.end === e.name ? 'selected' : ''}>${DB.esc(DB.t(e.name))}</option>`).join('')}</select></label>
             <div class="route-list" id="q-route"></div>
@@ -422,10 +427,27 @@
       try { await addBaseLayer(map, meta); } catch (e) { console.warn('map layer', e); }
       if (state.lmap !== map) return;
 
+      // exits: PMC / shared always, Scav on request; names shown permanently unless turned off
       for (const e of extracts) {
-        const icon = L.divIcon({ className: 'ext-marker' + (e.faction === 'scav' ? ' scav' : ''), iconSize: [12, 12] });
-        L.marker(pos(e.position), { icon, title: DB.t(e.name) }).addTo(map)
-          .bindTooltip(DB.t(e.name) + (e.faction === 'scav' ? ' (Scav)' : e.faction === 'shared' ? ' (condivisa)' : ''), { className: 'ext-label', direction: 'top', permanent: e.name === state.end });
+        const scav = e.faction === 'scav';
+        if (scav && !state.exitScav) continue;
+        const who = scav ? 'solo Scav' : e.faction === 'shared' ? 'PMC e Scav' : 'PMC';
+        const pay = e.transferItem ? (e.transferItem.item === DB.ROUBLES ? DB.rub(e.transferItem.count) : (e.transferItem.count || 1) + '× ' + DB.itemName(e.transferItem.item)) : '';
+        const icon = L.divIcon({ className: 'ext-marker exit' + (scav ? ' scav' : e.faction === 'shared' ? ' shared' : ''), html: '⇥', iconSize: [18, 18] });
+        L.marker(pos(e.position), { icon, title: DB.t(e.name), zIndexOffset: 500 }).addTo(map)
+          .bindTooltip(DB.t(e.name) + (pay ? ' · ' + pay : ''), { className: 'ext-label' + (e.name === state.end ? ' end' : ''), direction: 'top', offset: [0, -8], permanent: state.exitNames !== false || e.name === state.end })
+          .bindPopup(`<b>Uscita: ${DB.esc(DB.t(e.name))}</b><br>${who}${pay ? '<br>Si paga: ' + DB.esc(pay) : ''}`);
+      }
+      if (state.exitTransit !== false) {
+        const seenT = new Set();
+        for (const id of ids) for (const tr of DB.mapById[id].transits || []) {
+          if (!tr.position || seenT.has(tr.id)) continue;
+          seenT.add(tr.id);
+          const to = DB.mapName(tr.map);
+          L.marker(pos(tr.position), { icon: L.divIcon({ className: 'ext-marker transit', html: '↪', iconSize: [18, 18] }), zIndexOffset: 400 }).addTo(map)
+            .bindTooltip('Transito → ' + to, { className: 'ext-label transit', direction: 'top', offset: [0, -8], permanent: state.exitNames !== false })
+            .bindPopup(`<b>Transito verso ${DB.esc(to)}</b>`);
+        }
       }
       const line = [];
       if (state.start) {
@@ -462,6 +484,9 @@
       const clr = root.querySelector('#q-start-clear');
       if (clr) clr.onclick = () => { state.start = null; renderRight(); };
       $('q-end').onchange = (e) => { state.end = e.target.value; renderRight(); };
+      $('q-show-names').onchange = (e) => { state.exitNames = e.target.checked; renderRight(); };
+      $('q-show-scav').onchange = (e) => { state.exitScav = e.target.checked; renderRight(); };
+      $('q-show-transit').onchange = (e) => { state.exitTransit = e.target.checked; renderRight(); };
     }
 
     renderList();
