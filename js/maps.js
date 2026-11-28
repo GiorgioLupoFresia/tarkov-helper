@@ -15,8 +15,9 @@
       metas.push({ main, ids, name: DB.mapName(ids[0]) });
     }
     metas.sort((a, b) => a.name.localeCompare(b.name));
-    const saved = Object.assign({ map: 'customs', layers: { names: true, pmc: true, scav: false, transit: true, boss: true, loot: true, hazard: true, locks: false }, loot: DEFAULT_LOOT }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+    const saved = Object.assign({ map: 'customs', layers: { names: true, btr: true, pmc: true, scav: false, transit: true, boss: true, loot: true, hazard: true, locks: false }, loot: DEFAULT_LOOT }, JSON.parse(localStorage.getItem(KEY) || '{}'));
     if (saved.layers.names === undefined) saved.layers.names = true;  // older saved settings
+    if (saved.layers.btr === undefined) saved.layers.btr = true;
     const lootNames = [...new Set(Object.values(DB.containerTypes).map((c) => DB.t(c.name)))].sort();
     root.innerHTML = `
       <div class="map-wrap maps-tab">
@@ -24,7 +25,7 @@
         <div class="panel map-ctrl">
           <label>Mappa<select id="mp-sel">${metas.map((m) => `<option value="${m.main.key}" ${m.main.key === saved.map ? 'selected' : ''}>${DB.esc(m.name)}</option>`).join('')}</select></label>
           <div class="mp-layers">
-            ${[['names', 'Nomi di uscite e transiti sempre visibili'], ['pmc', 'Estrazioni PMC / condivise'], ['scav', 'Estrazioni Scav'], ['transit', 'Transiti verso altre mappe'], ['boss', 'Boss'], ['loot', 'Contenitori di loot'], ['hazard', 'Mine e zone pericolose'], ['locks', 'Porte chiuse (chiavi)']]
+            ${[['names', 'Nomi di uscite e transiti sempre visibili'], ['pmc', 'Estrazioni PMC / condivise'], ['scav', 'Estrazioni Scav'], ['transit', 'Transiti verso altre mappe'], ['btr', 'Fermate del BTR'], ['boss', 'Boss'], ['loot', 'Contenitori di loot'], ['hazard', 'Mine e zone pericolose'], ['locks', 'Porte chiuse (chiavi)']]
               .map(([k, l]) => `<label class="check"><input type="checkbox" data-layer="${k}" ${saved.layers[k] ? 'checked' : ''}> ${l}</label>`).join('')}
           </div>
           <details id="mp-loot-box"><summary>Tipi di contenitori</summary>
@@ -81,6 +82,8 @@
         L.marker(pos(t.position), { icon: L.divIcon({ className: 'ext-marker transit', html: '↪', iconSize: [18, 18] }), zIndexOffset: 400 }).addTo(map)
           .bindTooltip('Transito → ' + to, { className: 'ext-label transit', direction: 'top', offset: [0, -8], permanent: o.layers.names !== false }).bindPopup(`<b>Transito verso ${DB.esc(to)}</b>${t.description ? '<br>' + DB.esc(DB.t(t.description)) : ''}${t.conditions ? '<br><span class="src">' + DB.esc(DB.t(t.conditions)) + '</span>' : ''}`);
       }
+      // BTR stops
+      const btrN = o.layers.btr ? MapUtils.addBtrStops(map, m.ids, o.layers.names !== false) : 0;
       // bosses
       const bossInfo = [];
       if (o.layers.boss) for (const b of base.bosses || []) {
@@ -121,6 +124,7 @@
       $('mp-info').innerHTML = `
         <h3>${DB.esc(m.name)}</h3>
         <p class="src">Durata raid ${base.raidDuration || '?'} min · giocatori ${DB.esc(base.players || '?')}${o.layers.loot ? ' · ' + lootCount + ' contenitori mostrati' : ''}</p>
+        ${btrN ? `<p class="src">${btrN} fermate del BTR su questa mappa.</p>` : ''}
         ${bossInfo.length ? `<h3>Boss</h3><ol>${bossInfo.join('')}</ol>` : ''}
         ${info.length ? `<h3>Estrazioni PMC</h3><ol>${info.join('')}</ol>` : ''}
         <p class="hint">Clicca un simbolo sulla mappa per i dettagli. Le probabilità dei boss vengono da tarkov.dev e possono cambiare con gli eventi.</p>`;

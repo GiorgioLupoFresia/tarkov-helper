@@ -360,7 +360,8 @@
         `<select id="q-othermap" class="small" style="width:auto;margin:0"><option value="">Altre mappe…</option>${metas.filter((m) => !m.n).map((m) => `<option value="${m.main.key}">${DB.esc(m.name)}</option>`).join('')}</select>`;
       $('q-othermap').onchange = (e) => { if (e.target.value) { state.view = e.target.value; renderRight(); } };
       if (state.lmap) { state.lmap.remove(); state.lmap = null; }
-      if (!tasks.length) { $('q-body').innerHTML = '<div class="empty">Seleziona una o più quest dalla lista a sinistra.</div>'; return; }
+      // without selected quests the item list is empty, but a map still shows exits, transits and BTR stops
+      if (!tasks.length && state.view === 'items') { $('q-body').innerHTML = '<div class="empty">Seleziona una o più quest dalla lista a sinistra, oppure apri una mappa da «Altre mappe…».</div>'; return; }
       if (state.view === 'items') renderItems(tasks);
       else renderMap(tasks, metas.find((m) => m.main.key === state.view));
     }
@@ -423,6 +424,7 @@
               <label class="check"><input type="checkbox" id="q-show-names" ${state.exitNames !== false ? 'checked' : ''}> Nomi delle uscite</label>
               <label class="check"><input type="checkbox" id="q-show-scav" ${state.exitScav ? 'checked' : ''}> Uscite Scav</label>
               <label class="check"><input type="checkbox" id="q-show-transit" ${state.exitTransit !== false ? 'checked' : ''}> Transiti</label>
+              <label class="check"><input type="checkbox" id="q-show-btr" ${state.exitBtr !== false ? 'checked' : ''}> Fermate BTR</label>
             </div>
             <label>Estrazione finale
               <select id="q-end"><option value="">Nessuna</option>${pmcEx.map((e) => `<option value="${DB.esc(e.name)}" ${state.end === e.name ? 'selected' : ''}>${DB.esc(DB.t(e.name))}</option>`).join('')}</select></label>
@@ -460,6 +462,7 @@
           .bindTooltip(DB.t(e.name) + (pay ? ' · ' + pay : ''), { className: 'ext-label' + (e.name === state.end ? ' end' : ''), direction: 'top', offset: [0, -8], permanent: state.exitNames !== false || e.name === state.end })
           .bindPopup(`<b>Uscita: ${DB.esc(DB.t(e.name))}</b><br>${who}${pay ? '<br>Si paga: ' + DB.esc(pay) : ''}`);
       }
+      if (state.exitBtr !== false) addBtrStops(map, ids, state.exitNames !== false);
       if (state.exitTransit !== false) {
         const seenT = new Set();
         for (const id of ids) for (const tr of DB.mapById[id].transits || []) {
@@ -509,6 +512,7 @@
       $('q-show-names').onchange = (e) => { state.exitNames = e.target.checked; renderRight(); };
       $('q-show-scav').onchange = (e) => { state.exitScav = e.target.checked; renderRight(); };
       $('q-show-transit').onchange = (e) => { state.exitTransit = e.target.checked; renderRight(); };
+      $('q-show-btr').onchange = (e) => { state.exitBtr = e.target.checked; renderRight(); };
     }
 
     renderList();
@@ -517,6 +521,21 @@
 
   function onShow() { if (state.lmap) setTimeout(() => state.lmap.invalidateSize(), 50); }
 
-  window.MapUtils = { makeCRS, addBaseLayer, bounds, pos, metaForMapId, mapIdsForMeta };
+  /** BTR taxi stops (Woods, Streets of Tarkov) as labelled markers */
+  function addBtrStops(map, mapIds, showNames) {
+    const seen = new Set();
+    let n = 0;
+    for (const id of mapIds) for (const st of (DB.mapById[id] && DB.mapById[id].btrStops) || []) {
+      const key = Math.round(st.x) + ',' + Math.round(st.z);
+      if (seen.has(key)) continue;
+      seen.add(key); n++;
+      const name = DB.t(st.name);
+      L.marker([st.z, st.x], { icon: L.divIcon({ className: 'ext-marker btr', html: 'BTR', iconSize: [30, 16] }), zIndexOffset: 450 }).addTo(map)
+        .bindTooltip('BTR · ' + name, { className: 'ext-label btr', direction: 'top', offset: [0, -8], permanent: showNames })
+        .bindPopup(`<b>Fermata BTR: ${DB.esc(name)}</b><br><span class="src">Il BTR si ferma qui: puoi pagarlo per farti portare a un'altra fermata.</span>`);
+    }
+    return n;
+  }
+  window.MapUtils = { makeCRS, addBaseLayer, bounds, pos, metaForMapId, mapIdsForMeta, addBtrStops };
   window.QuestModule = { render, onShow, state, _internals: { mapPoints, route, shoppingList, metaForMapId } };
 })();
