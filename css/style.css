@@ -353,3 +353,5 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .ext-label.transit { color: #cfe4f1; }
 .q-exit-opts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 8px; }
 .q-exit-opts label.check { font-size: 12px; margin: 0; }
+.own-price { font-size: 12.5px; margin: 8px 0; color: var(--muted); }
+.own-price input { width: 110px; display: inline-block; margin: 0 4px; padding: 3px 6px; }

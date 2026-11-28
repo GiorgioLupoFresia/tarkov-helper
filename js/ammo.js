@@ -38,6 +38,7 @@
           <label class="check"><input id="a-buy" type="checkbox" ${saved.buy ? 'checked' : ''}> Solo quelle che posso comprare ora</label>
         </div>
         <p class="hint">Colonne 1–6 = efficacia contro quella classe di armatura (6 = la passa facilmente, 0 = inutile), stimata dalla penetrazione.
+        Per molte munizioni tarkov.dev non rileva il prezzo Flea ("prezzo non noto"): apri la riga e inserisci il prezzo che vedi in gioco.
         Il prezzo è il migliore tra quelli che puoi usare ora (trader al tuo LL, Flea se sbloccato, baratti); clicca una riga per vedere tutte le opzioni d'acquisto.</p>
         <div class="tbl-wrap"><table class="tbl ammo"><thead></thead><tbody></tbody></table></div>
       </div>`;
@@ -77,7 +78,7 @@
         const effs = [1, 2, 3, 4, 5, 6].map((c) => { const e = eff(r.pen, c); return `<td class="eff e${e}">${e}</td>`; }).join('');
         const open = st.open.has(r.a.id);
         return `<tr class="ammo-row" data-id="${r.a.id}">
-          <td class="itm"><img src="${r.a.iconLink}" alt="" loading="lazy"><span>${DB.esc(r.name)}${r.p.tracer ? ' <span class="pill">tracciante</span>' : ''}${(r.a.types || []).includes('noFlea') ? ' <span class="pill">no Flea</span>' : ''}</span></td>
+          <td class="itm"><img src="${r.a.iconLink}" alt="" loading="lazy"><span>${DB.esc(r.name)}${r.p.tracer ? ' <span class="pill">tracciante</span>' : ''}${(r.a.types || []).includes('noFlea') && !DB.ownPrice(r.a.id) ? ' <span class="pill" title="tarkov.dev non rileva il prezzo Flea di questa munizione">Flea: prezzo non noto</span>' : ''}${DB.ownPrice(r.a.id) ? ' <span class="pill">prezzo tuo</span>' : ''}</span></td>
           <td class="num">${r.dmg}${r.p.projectileCount > 1 ? `<small> (${r.p.projectileCount}×${r.p.damage})</small>` : ''}</td>
           <td class="num"><b>${r.pen}</b></td><td class="num">${r.adm}%</td><td class="num">${r.frag}%</td><td class="num">${r.vel}</td>
           <td class="num ${r.rec < 0 ? 'pos' : r.rec > 0 ? 'neg' : ''}">${r.rec ? Math.round(r.rec * 100) + '%' : '0'}</td>
@@ -88,8 +89,10 @@
       }).join('') || `<tr><td colspan="${cols.length}" class="empty">Nessuna munizione con questi filtri.</td></tr>`;
     }
     function detail(r) {
-      if (!r.opts.length) return '<span class="src">Nessuna offerta conosciuta (solo loot o craft).</span>';
-      return `<div class="buy-opts">${r.opts.map((o) => `<div class="buy-opt ${o.ok ? 'ok' : 'no'}">
+      const own = `<div class="own-price">Prezzo a colpo che vedi in gioco: <input type="number" min="0" step="1" data-own="${r.a.id}" value="${DB.ownPrice(r.a.id) || ''}" placeholder="es. 350"> ₽
+        <span class="src">utile quando tarkov.dev non ha il prezzo Flea; viene usato ovunque</span></div>`;
+      if (!r.opts.length) return own + '<span class="src">Nessuna offerta conosciuta (solo loot o craft).</span>';
+      return own + `<div class="buy-opts">${r.opts.map((o) => `<div class="buy-opt ${o.ok ? 'ok' : 'no'}">
         <b>${DB.esc(o.label)}</b> — ${o.price != null ? DB.rub(o.price) + ' a colpo' : 'prezzo non noto'}
         ${o.limit ? `<span class="src">· limite ${o.limit} a reset</span>` : ''}
         ${o.kind === 'barter' ? `<div class="src">per ${o.count} colpi: ${o.items.map((i) => `${i.item === DB.ROUBLES ? DB.rub(i.count) : i.count + '× ' + DB.esc(DB.itemName(i.item))}`).join(' + ')}</div>` : ''}
@@ -105,7 +108,12 @@
       if (st.sort === th.dataset.sort) st.dir *= -1; else { st.sort = th.dataset.sort; st.dir = th.dataset.sort === 'name' || th.dataset.sort === 'price' || th.dataset.sort === 'where' ? 1 : -1; }
       save(); draw();
     });
+    root.querySelector('tbody').addEventListener('change', (ev) => {
+      const i = ev.target.closest('[data-own]');
+      if (i) { DB.setOwnPrice(i.dataset.own, +i.value || 0); draw(); }
+    });
     root.querySelector('tbody').addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-own]')) return;
       const tr = ev.target.closest('.ammo-row');
       if (!tr) return;
       const id = tr.dataset.id;

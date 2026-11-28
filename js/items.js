@@ -93,23 +93,27 @@
       if (needs.length) { verdict = `TIENILO — ti serve ancora ${totalFir ? totalFir + ' trovato in raid (FIR)' : ''}${totalFir && totalAny ? ' + ' : ''}${totalAny ? totalAny + ' anche non FIR' : ''}`; cls = 'keep'; }
       else if (bestSell) { verdict = `VENDILO — rende di più ${bestSell === sell.flea ? 'sul Flea' : 'a ' + bestSell.label} (${DB.rub(bestSell.price)})`; cls = 'sell'; }
       else { verdict = 'Non vendibile ai trader né sul Flea'; cls = ''; }
-      $('it-card').innerHTML = `
+      const html = `
         <div class="it-card">
           <div class="it-head"><img src="${it.gridImageLink || it.iconLink}" alt="">
             <div><h3 style="margin:0">${DB.esc(DB.t(it.name))}</h3><span class="src">${DB.esc(DB.catLabel(it))} · ${it.width}×${it.height} (${slots} slot)</span>
             <div><a href="${it.link}" target="_blank" rel="noopener">tarkov.dev</a> · <a href="${it.wikiLink}" target="_blank" rel="noopener">wiki</a></div></div></div>
           <div class="verdict ${cls}">${verdict}</div>
           <div class="stats-row">
-            <div class="stat"><span>Flea (media 24h)</span><b>${sell.flea ? DB.rub(sell.flea.price) : sell.noFlea ? 'non vendibile' : '—'}</b>${sell.flea && sell.flea.low ? `<small>offerta più bassa ${DB.rub(sell.flea.low)}</small>` : ''}</div>
+            <div class="stat"><span>Vendi sul Flea (netto)</span><b>${sell.flea ? DB.rub(sell.flea.price) : sell.noFlea ? 'prezzo non noto' : '—'}</b>${sell.flea ? `<small>media 24h ${DB.rub(sell.flea.gross)} − commissione ${DB.rub(sell.flea.fee)}</small>` : ''}</div>
             <div class="stat"><span>Miglior trader</span><b>${sell.trader ? DB.rub(sell.trader.price) : '—'}</b><small>${sell.trader ? DB.esc(sell.trader.label) : ''}</small></div>
             <div class="stat"><span>Per slot</span><b>${bestSell ? DB.rub(bestSell.price / slots) : '—'}</b></div>
             <div class="stat"><span>Valore base (cerchio)</span><b>${DB.rub(it.basePrice)}</b><small>${bestSell ? 'rapporto ' + (it.basePrice / bestSell.price).toFixed(2) + '× il prezzo' : ''}</small></div>
           </div>
           <h3>A cosa ti serve ancora</h3>
           ${needs.length ? `<table class="tbl"><tbody>${needs.map((n) => `<tr><td>${n.kind === 'quest' ? 'Quest' : 'Hideout'}</td><td><b>${DB.esc(n.name)}</b>${n.anyOf ? ' <span class="src">(uno tra più oggetti)</span>' : ''}</td><td class="num">×${n.count}</td><td>${n.fir ? '<span class="need-fir">FIR</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="hint">Niente: non serve per le quest che ti mancano né per l\'hideout.</p>'}
+          <div class="own-price">Prezzo che vedi in gioco (opzionale): <input id="it-own" type="number" min="0" step="100" value="${DB.ownPrice(it.id) || ''}" placeholder="es. 1200"> ₽
+            <span class="src">viene usato ovunque al posto dei dati di tarkov.dev se è più basso o se mancano</span></div>
           <h3>Dove comprarlo</h3>
           ${buy.length ? `<div class="buy-opts">${buy.map((o) => `<div class="buy-opt ${o.ok ? 'ok' : 'no'}"><b>${DB.esc(o.label)}</b> — ${o.price != null ? DB.rub(o.price) : '?'} ${o.ok ? '<span class="tag-ok">disponibile</span>' : `<span class="tag-no">${DB.esc(o.why)}</span>`}</div>`).join('')}</div>` : '<p class="hint">Non si compra: solo loot o craft.</p>'}
         </div>`;
+      $('it-card').innerHTML = html;
+      $('it-own').onchange = (e) => { DB.setOwnPrice(it.id, +e.target.value || 0); card(); };
     }
 
     // ---------- FIR list ----------
@@ -146,10 +150,11 @@
         if (!low || !avg) continue;
         // A: buy from a trader you have unlocked, resell on the flea
         const tr = DB.buyOptions(it.id).find((o) => o.kind === 'trader' && o.ok);
-        if (tr && tr.price < low) a.push({ it, buy: tr.price, sell: low, where: tr.label, limit: tr.limit, gain: low - tr.price });
+        const net = low - DB.fleaFee(it, low);
+        if (tr && tr.price < net && !DB.fleaUnreliable(it)) a.push({ it, buy: tr.price, sell: net, where: tr.label, limit: tr.limit, gain: net - tr.price });
         // B: buy the cheapest flea offer, sell to the best trader
         const st = DB.sellOptions(it.id).trader;
-        if (st && st.price > low) b.push({ it, buy: low, sell: st.price, where: st.label, gain: st.price - low });
+        if (st && st.price > low && !DB.fleaUnreliable(it)) b.push({ it, buy: low, sell: st.price, where: st.label, gain: st.price - low });
       }
       a.sort((x, y) => y.gain - x.gain); b.sort((x, y) => y.gain - x.gain);
       const table = (rows, buyLbl, sellLbl, extra) => `<table class="tbl"><thead><tr><th>Oggetto</th><th>${buyLbl}</th><th>${sellLbl}</th><th>Guadagno</th><th>%</th><th></th></tr></thead><tbody>${rows.slice(0, 40).map((r) => `<tr>
@@ -157,10 +162,10 @@
         <td class="num">${DB.rub(r.buy)}</td><td class="num">${DB.rub(r.sell)}</td><td class="num pos"><b>${DB.rub(r.gain)}</b></td>
         <td class="num">${Math.round((r.gain / r.buy) * 100)}%</td><td class="src">${DB.esc(extra(r))}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nessuna occasione ora.</td></tr>'}</tbody></table>`;
       $('it-body').innerHTML = `
-        <p class="hint">Differenze di prezzo da sfruttare, con i trader al tuo LL. Il guadagno <b>non</b> include la commissione del Flea (che dipende dal prezzo che metti)
-        e i prezzi del Flea cambiano di continuo: controlla sempre in gioco prima di comprare.</p>
+        <p class="hint">Differenze di prezzo da sfruttare, con i trader al tuo LL. Quando rivendi sul Flea il guadagno è già <b>al netto della commissione</b> (formula del gioco, senza bonus dell'Intelligence Center);
+        solo oggetti con offerte recenti. I prezzi del Flea cambiano di continuo: controlla sempre in gioco prima di comprare.</p>
         <h3>Compra dal trader → rivendi sul Flea</h3>
-        ${table(a, 'Prezzo trader', 'Flea (più basso)', (r) => r.where + (r.limit ? ' · limite ' + r.limit : ''))}
+        ${table(a, 'Prezzo trader', 'Flea netto', (r) => r.where + (r.limit ? ' · limite ' + r.limit : ''))}
         <h3>Compra sul Flea → vendi al trader</h3>
         ${table(b, 'Flea (più basso)', 'Paga il trader', (r) => 'vendi a ' + r.where)}`;
     }

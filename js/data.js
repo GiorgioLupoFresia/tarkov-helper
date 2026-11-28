@@ -212,7 +212,7 @@
 
   // ---------- player profile (filled in by hand) ----------
   const PROFILE_KEY = 'th-profile';
-  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
+  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
   DB.story = [];
   let doneSet = new Set(DB.profile.done);
   DB.pversion = 0; // bumps whenever the profile changes (DB.version: settings/import)
@@ -677,14 +677,14 @@
   /** backup of everything the user entered */
   DB.exportProfile = () => ({
     app: 'tarkov-helper', version: 1, date: new Date().toISOString(),
-    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {}, unlocked: DB.profile.unlocked || {}, story: DB.profile.story || {} },
+    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {}, unlocked: DB.profile.unlocked || {}, story: DB.profile.story || {}, prices: DB.profile.prices || {} },
     selectedQuests: JSON.parse(localStorage.getItem('th-quests') || '[]'),
   });
   DB.importProfile = (data) => {
     if (!data || data.app !== 'tarkov-helper') throw new Error('File non valido');
     if (data.settings) { DB.settings = Object.assign(defaults(), data.settings); DB.saveSettings(); }
     if (data.profile) {
-      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {} }, data.profile);
+      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {} }, data.profile);
       doneSet = new Set(DB.profile.done); metaCache = null; DB.saveProfile();
     }
     if (data.selectedQuests) localStorage.setItem('th-quests', JSON.stringify(data.selectedQuests));
@@ -699,6 +699,23 @@
     return DB.settings.fleaPrice === 'avg' ? (avg || low || null) : (low || avg || null);
   };
   const FLEA_MAX_AGE = 6 * 3600 * 1000, FLEA_MIN_OFFERS = 3;
+  /** price the player typed for an item (e.g. when tarkov.dev has no flea price) */
+  DB.ownPrice = (id) => (DB.profile.prices && DB.profile.prices[id]) || null;
+  DB.setOwnPrice = (id, price) => {
+    if (!DB.profile.prices) DB.profile.prices = {};
+    if (price > 0) DB.profile.prices[id] = Math.round(price); else delete DB.profile.prices[id];
+    DB.version = (DB.version || 0) + 1;
+    DB.saveProfile();
+  };
+  /** flea listing fee (game formula, without Intelligence Center / skill bonuses) for selling `qty` at `price` each */
+  DB.fleaFee = function (it, price, qty = 1) {
+    if (!it || !price) return 0;
+    const VO = Math.max(1, it.basePrice || 1), VR = price;
+    const Ti = (DB.flea && DB.flea.sellOfferFeeRate) || 0.05, Tr = (DB.flea && DB.flea.sellRequirementFeeRate) || 0.05;
+    let PO = Math.log10(VO / VR), PR = Math.log10(VR / VO);
+    if (VR < VO) PO = Math.pow(PO, 1.08); else PR = Math.pow(PR, 1.08);
+    return Math.round(VO * Ti * Math.pow(4, PO) * qty + VR * Tr * Math.pow(4, PR) * qty);
+  };
   /** is the flea price something you can actually buy now? (seen in the last 6 h with at least 3 offers) */
   DB.fleaUnreliable = function (it) {
     if (!it || DB.settings.fleaStrict === false) return '';
@@ -731,6 +748,8 @@
         }
       }
     }
+    const own = DB.ownPrice(id);
+    if (own && (!best || own < best.price)) best = { price: own, source: 'own', label: 'Prezzo inserito da te' };
     priceCache[id] = best;
     return best;
   };
@@ -746,6 +765,12 @@
     const s = DB.settings;
     const out = [];
     const fp = DB.fleaPrice(it);
+    const own = DB.ownPrice(id);
+    if (own) out.push({ kind: 'own', price: own, label: 'Prezzo inserito da te', ok: true, why: '' });
+    if (!fp && (it.lastOfferCount || 0) > 0) {
+      // tarkov.dev saw offers but has no price (it marks the item as not sellable on the flea)
+      out.push({ kind: 'flea', price: null, label: 'Flea', ok: false, why: 'prezzo non disponibile nei dati di tarkov.dev: inseriscilo tu se lo vedi in gioco' });
+    }
     if (fp && !(it.types || []).includes('noFlea')) {
       const lvl = Math.max(DB.flea.minPlayerLevel || 15, it.minLevelForFlea || 0);
       const stale = DB.fleaUnreliable(it);
@@ -827,7 +852,12 @@
       if (!trader || o.priceRUB > trader.price) trader = { price: o.priceRUB, trader: o.trader, label: DB.traderName(o.trader) };
     }
     const noFlea = (it.types || []).includes('noFlea');
-    const flea = !noFlea && (it.avg24hPrice || it.lastLowPrice) ? { price: it.avg24hPrice || it.lastLowPrice, low: it.lastLowPrice, label: 'Flea' } : null;
+    let flea = null;
+    if (!noFlea && (it.avg24hPrice || it.lastLowPrice)) {
+      const gross = it.avg24hPrice || it.lastLowPrice;
+      const fee = DB.fleaFee(it, gross);
+      flea = { price: gross - fee, gross, fee, low: it.lastLowPrice, label: 'Flea (netto commissione)' };
+    }
     return { trader, flea, noFlea };
   };
   /** what the player still needs this item for: open quests and hideout levels above the current ones */

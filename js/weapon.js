@@ -109,7 +109,8 @@
       if (invalid && !invalid.has(id) && shared.base.has(id)) return shared.base.get(id);
       if (visiting.has(id) || depth > 10) return [];
       const it = DB.items[id];
-      const offer = DB.bestOffer(id);
+      // parts of the stock weapon come with it: no extra cost (some are not even sold separately)
+      const offer = opts.included && opts.included.has(id) ? { price: 0, source: 'included', label: "incluso con l'arma" } : DB.bestOffer(id);
       if (!offer) { memo.set(id, []); return []; }
       visiting.add(id);
       const sub = slotsFrontier(DB.props(it).slots, depth, id);
@@ -243,6 +244,38 @@
       beam = next.slice(0, BEAM);
     }
     return bestFinal || { e: null };
+  }
+
+  /** can any optic be mounted somewhere in the weapon's slot tree? (pistols like the PM cannot) */
+  const opticCache = new Map();
+  function canMountOptic(gun, range) {
+    const key = gun.id + '|' + (range || '');
+    if (opticCache.has(key)) return opticCache.get(key);
+    const fits = (x) => isOptic(x) && (!range || RANGE[range].optic(x));
+    const seen = new Set();
+    const walk = (it, d) => {
+      if (!it || d > 6 || seen.has(it.id)) return false;
+      seen.add(it.id);
+      for (const sl of DB.props(it).slots || []) for (const id of (sl.filters && sl.filters.allowedItems) || []) {
+        const x = DB.items[id];
+        if (!x) continue;
+        if (fits(x) || walk(x, d + 1)) return true;
+      }
+      return false;
+    };
+    const r = walk(gun, 0);
+    opticCache.set(key, r);
+    return r;
+  }
+
+  /** cheapest way to get the weapon: the bare gun or its stock preset (traders often sell only the preset) */
+  function gunOffer(g) {
+    const a = DB.bestOffer(g.id);
+    const pid = DB.props(g).defaultPreset;
+    const b0 = pid ? DB.bestOffer(pid) : null;
+    const b = b0 ? Object.assign({}, b0, { label: b0.label + ' (preset di serie)' }) : null;
+    if (a && b) return a.price <= b.price ? a : b;
+    return a || b;
   }
 
   /** capacity of the magazine the weapon ships with (used as the default minimum) */
@@ -391,7 +424,7 @@
     function gunCard() {
       const g = DB.items[state.gunId];
       if (!g) { $('w-gun-card').innerHTML = ''; return; }
-      const p = DB.props(g), o = DB.bestOffer(g.id);
+      const p = DB.props(g), o = gunOffer(g);
       $('w-gun-card').innerHTML = `<img src="${g.iconLink}" alt="">
         <div><b>${DB.esc(DB.t(g.shortName))}</b> · ${DB.esc(DB.t('' + p.caliber).replace('Caliber', ''))}<br>
         Ergo ${p.ergonomics} · Rinculo V ${p.recoilVertical} / H ${p.recoilHorizontal}<br>
@@ -443,19 +476,20 @@
         budget: +$('w-budget').value || 0,
         mix: +$('w-mix').value,
         range,
-        requireSight: $('w-sight').checked,
+        requireSight: $('w-sight').checked && canMountOptic(g, range),
         requireMag: $('w-mag').checked,
         minMag: $('w-minmag').value === '' ? defaultMagCapacity(g) : +$('w-minmag').value,
+        included: new Set((g.containsItems || []).map((c) => c.item)),
       };
       const owned = $('w-owned').checked;
       localStorage.setItem('th-weapon-opts', JSON.stringify({ budget: opts.budget, mix: opts.mix, range, sight: opts.requireSight, mag: opts.requireMag, minMag: $('w-minmag').value === '' ? '' : opts.minMag, owned }));
-      const gunOffer = DB.bestOffer(g.id);
+      const gOffer = gunOffer(g);
       const out = $('w-out');
-      if (!owned && !gunOffer) {
+      if (!owned && !gOffer) {
         out.innerHTML = `<div class="empty warn">Quest'arma non è acquistabile con i tuoi livelli trader / Flea. Spunta "Ho già l'arma" oppure cambia le impostazioni.</div>`;
         return;
       }
-      const gunPrice = owned ? 0 : gunOffer.price;
+      const gunPrice = owned ? 0 : gOffer.price;
       out.innerHTML = '<div class="empty">Calcolo in corso…</div>';
       setTimeout(() => {
         const t0 = performance.now();
@@ -465,7 +499,7 @@
         // conflict repair can make "balanced" worse than "best": never show a pricier, weaker build
         if (res.best.e && (!res.balanced.e || res.balanced.e.c >= res.best.e.c)) res.balanced = res.best;
         const ms = Math.round(performance.now() - t0);
-        state.result = { gun: g, gunPrice, gunOffer: owned ? null : gunOffer, res, opts, ms };
+        state.result = { gun: g, gunPrice, gunOffer: owned ? null : gOffer, res, opts, ms };
         state.shown = 'best';
         renderResult();
       }, 20);
@@ -525,6 +559,7 @@
           <tbody>${rows}</tbody>
         </table>
         ${assembled(gun, r.rows, st)}
+        ${$('w-sight').checked && !opts.requireSight ? `<p class="hint">${canMountOptic(gun) ? `Nessuna ottica adatta alla distanza ${RANGE[opts.range].label.toLowerCase()} si può montare su quest'arma: build senza ottica. ${opts.range !== 'short' ? 'Con la distanza corta puoi avere un red dot.' : ''}` : "Quest'arma non può montare ottiche: build senza ottica."}</p>` : ''}
         <p class="hint">Calcolato in ${ms} ms. Budget ${DB.rub(opts.budget)}. Clicca "escludi" per scartare un pezzo (es. non ti piace o non lo trovi) e ricalcolare.</p>`;
     }
   }

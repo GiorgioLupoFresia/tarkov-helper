@@ -63,11 +63,16 @@ per farne un backup su file e **Importa profilo** per ripristinarlo o spostarlo 
 
 ## Limiti noti
 
+- Prezzo Flea = media delle ultime 24 ore (impostabile). Le vendite sul Flea sono calcolate al netto della commissione
+  (formula del gioco, senza bonus dell'Intelligence Center).
+- Per gli oggetti che tarkov.dev segna come non vendibili sul Flea (molte munizioni) il prezzo Flea non esiste nei dati:
+  compare come "prezzo non noto" e puoi inserire il prezzo che vedi in gioco (Munizioni / Oggetti), usato ovunque.
+- Build armi: i pezzi di serie sono inclusi con l'arma (costo zero); il prezzo dell'arma è il più basso tra arma e preset di serie.
+
 - I prezzi Flea vengono usati solo se l'oggetto è stato visto sul Flea nelle ultime 6 ore con almeno 3 offerte
   (disattivabile nel Profilo): un prezzo più vecchio o con 1–2 offerte spesso non è più disponibile in gioco.
 
-- Il prezzo dell'arma è quello del corpo base; le statistiche sono calcolate con le formule standard (ergonomia sommata,
-  rinculo moltiplicato per la somma dei modificatori).
+- Le statistiche delle build usano le formule del gioco (verificate su tutti i 164 preset di serie).
 - I plate carrier sono considerati vuoti: le piastre vengono scelte e pagate a parte.
 - Il percorso delle quest è in linea d'aria (non considera muri o piani). Alcuni obiettivi non hanno coordinate nei dati.
 
