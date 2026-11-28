@@ -171,6 +171,14 @@
         <h3>Impostazioni</h3>
         <div class="grid2">
           <label>Livello PMC <input id="s-level" type="number" min="1" max="79" value="${s.playerLevel}"></label>
+          <label>Fazione
+            <select id="s-faction">
+              <option value="" ${!s.faction ? 'selected' : ''}>Non indicata (mostra le quest di entrambe)</option>
+              <option value="BEAR" ${s.faction === 'BEAR' ? 'selected' : ''}>BEAR</option>
+              <option value="USEC" ${s.faction === 'USEC' ? 'selected' : ''}>USEC</option>
+            </select></label>
+          <label>Prestige
+            <select id="s-prestige">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${(s.prestige || 0) === n ? 'selected' : ''}>${n ? 'Prestige ' + n : 'Nessun Prestige'}</option>`).join('')}</select></label>
           <label>Prezzo Flea da usare
             <select id="s-fleaprice">
               <option value="low" ${s.fleaPrice === 'low' ? 'selected' : ''}>Offerta più bassa attuale</option>
@@ -255,6 +263,8 @@
     };
     root.querySelector('#s-save').onclick = () => {
       s.playerLevel = +root.querySelector('#s-level').value || 1;
+      s.faction = root.querySelector('#s-faction').value;
+      s.prestige = +root.querySelector('#s-prestige').value || 0;
       s.flea = root.querySelector('#s-flea').checked;
       s.fleaPrice = root.querySelector('#s-fleaprice').value;
       s.autoRefresh = root.querySelector('#s-auto').checked;
@@ -262,7 +272,11 @@
       root.querySelectorAll('[data-trader]').forEach((sel) => { s.traders[sel.dataset.trader] = +sel.value; });
       DB.saveSettings();
       for (const k of Object.keys(rendered)) if (k !== 'settings') delete rendered[k];
-      root.querySelector('#s-msg').textContent = 'Salvato. I calcoli useranno i nuovi livelli.';
+      // faction / prestige change the quest lists: redraw the profile
+      const y = window.scrollY;
+      renderSettings(root);
+      window.scrollTo(0, y);
+      root.querySelector('#s-msg').textContent = 'Salvato. I calcoli useranno i nuovi dati del profilo.';
     };
   }
 

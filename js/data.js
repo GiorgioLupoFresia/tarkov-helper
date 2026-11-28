@@ -94,8 +94,13 @@
     DB.traders = {};
     for (const t of asList(raw.traders.data)) DB.traders[t.id] = t;
     DB.allTasks = asList(raw.tasks.data.tasks);
-    DB.tasks = DB.allTasks;
     DB.hidden = new Set();
+    DB.prestigeLevel = {};
+    for (const pr of asList(raw.tasks.data.prestige)) DB.prestigeLevel[pr.id] = pr.prestigeLevel;
+    // traders that must be unlocked by a quest (Jaeger: Introduction, Ref: Easy Money - Part 1)
+    DB.traderUnlockQuest = {};
+    for (const t of DB.allTasks) for (const tr of (t.finishRewards && t.finishRewards.traderUnlock) || []) DB.traderUnlockQuest[tr] = t.id;
+    applyTaskFilter();
     DB.taskById = {};
     for (const t of DB.tasks) DB.taskById[t.id] = t;
     DB.questItems = raw.tasks.data.questItems || {};
@@ -182,10 +187,12 @@
     fleaPrice: 'low',          // 'low' (last lowest offer) | 'avg' (24h average)
     autoRefresh: true,         // check for new prices before every calculation
     fleaStrict: true,          // ignore flea prices that are stale or have too few offers
+    faction: '',               // 'BEAR' | 'USEC' | '' (unknown: show both)
+    prestige: 0,               // prestige level reached
     traders: {},               // normalizedName -> loyalty level (0 = not available)
   });
   DB.settings = Object.assign(defaults(), JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
-  DB.saveSettings = () => { DB.version = (DB.version || 0) + 1; localStorage.setItem(SETTINGS_KEY, JSON.stringify(DB.settings)); priceCache = {}; };
+  DB.saveSettings = () => { DB.version = (DB.version || 0) + 1; if (DB.allTasks) applyTaskFilter(); localStorage.setItem(SETTINGS_KEY, JSON.stringify(DB.settings)); priceCache = {}; };
 
   /** traders that actually sell things, with their max loyalty level */
   DB.sellingTraders = function () {
@@ -302,6 +309,15 @@
   };
   /** Loyalty level of each quest as listed on the official wiki (field "LL requirement" of the quest infobox).
    * 11 small API calls, cached for a week. Resolves to true when data is available. */
+  /** quests shown everywhere: not removed from the game, and of your faction (if you set it in the profile) */
+  function applyTaskFilter() {
+    const f = DB.settings.faction;
+    DB.tasks = (DB.allTasks || []).filter((t) => !(DB.hidden && DB.hidden.has(t.id))
+      && (!f || !t.factionName || t.factionName === 'Any' || t.factionName === f));
+    if (typeof metaCache !== 'undefined') metaCache = null;
+    depMap = null;
+  }
+
   // ---------- wiki: removed quests, LL, missing requirements, story chapters ----------
   const WIKI_API = 'https://escapefromtarkov.fandom.com/api.php?format=json&formatversion=2&origin=*&';
   /** wikitext -> plain text */
@@ -326,7 +342,7 @@
     DB.wikiLL = data.ll || {};
     const hist = new Set(data.hist || []);
     DB.hidden = new Set(DB.allTasks.filter((t) => hist.has(wikiTitle(t))).map((t) => t.id));
-    DB.tasks = DB.allTasks.filter((t) => !DB.hidden.has(t.id));
+    applyTaskFilter();
     DB.story = (data.story || []).map((c) => parseChapter(c));
     orderStory();
     const chapterByName = new Map();
@@ -538,8 +554,14 @@
     if (doneSet.has(t.id)) return { status: 'done', why: [] };
     const why = [];
     if ((t.minPlayerLevel || 0) > DB.settings.playerLevel) why.push('Livello ' + t.minPlayerLevel);
-    let planned = null;
+    let planned = null, failedReq = false;
     const seenWhy = new Set();
+    if (t.requiredPrestige) {
+      const need = DB.prestigeLevel[t.requiredPrestige] || 1;
+      if ((DB.settings.prestige || 0) < need) why.push('Richiede Prestige ' + need);
+    }
+    const unlockQ = DB.traderUnlockQuest && DB.traderUnlockQuest[t.trader];
+    if (unlockQ && unlockQ !== t.id && !doneSet.has(unlockQ)) why.push(DB.traderName(t.trader) + ' non ancora sbloccato (completa «' + DB.taskName(unlockQ) + '»)');
     for (const r of DB.reqs(t)) {
       const st = r.status || [];
       if (r.kind === 'trader') {
@@ -560,6 +582,11 @@
         continue;
       }
       if (doneSet.has(r.task) || (DB.hidden && DB.hidden.has(r.task))) continue;
+      if (st.length === 1 && st[0] === 'failed') {
+        // only available if the other quest was FAILED: the user confirms it with "ce l'ho"
+        if (!(DB.profile.unlocked && DB.profile.unlocked[t.id])) { why.push('Richiede di aver fallito: ' + DB.taskName(r.task)); failedReq = true; }
+        continue;
+      }
       if (st.length === 1 && st[0] === 'active') {
         // needs the other quest accepted: counts once it is selected in the planner (or completed)
         if (!planned) planned = plannedSet();
@@ -594,7 +621,7 @@
       else if (m.llExplicit && lvl < m.ll && !why.some((w) => w.startsWith(DB.traderName(t.trader) + ' LL'))) why.push(DB.traderName(t.trader) + ' LL' + m.ll);
     }
     const uniq = why.filter((w) => !seenWhy.has(w) && seenWhy.add(w));
-    return { status: uniq.length ? 'locked' : 'available', why: uniq, special: needsSpecial };
+    return { status: uniq.length ? 'locked' : 'available', why: uniq, special: needsSpecial || failedReq };
   };
   // ---------- main story progress (steps ticked by hand) ----------
   const storyKey = (title) => title;
