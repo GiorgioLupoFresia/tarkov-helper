@@ -480,7 +480,7 @@
         if (p.outline && p.outline.length > 2) L.polygon(p.outline.map(pos), { color: '#c9a54b', weight: 1, fillOpacity: 0.15 }).addTo(map);
         const icon = L.divIcon({ className: 'num-marker', html: String(i + 1), iconSize: [26, 26] });
         L.marker(pos(p.pos), { icon }).addTo(map)
-          .bindPopup(`<b>${i + 1}. ${DB.esc(DB.t(p.task.name))}</b><br>${DB.esc(objText(p.o))}<br><span class="src">${DB.esc(DB.traderName(p.task.trader))}</span><br><button class="q-chip-done" data-done-r="${p.task.id}">✓ Quest completata</button>`);
+          .bindPopup(`<b>${i + 1}. ${DB.esc(DB.t(p.task.name))}</b><br>${DB.esc(objText(p.o))}<br><span class="src">${DB.esc(DB.traderName(p.task.trader))}</span><br><button class="q-chip-done" data-done-r="${p.task.id}">✓ Quest completata</button> <a class="q-wiki" href="${p.task.wikiLink}" target="_blank" rel="noopener">wiki ↗</a>`);
         line.push(pos(p.pos));
       });
       if (endEx) line.push(pos(endEx.position));
@@ -489,7 +489,7 @@
       let total = 0, prev = state.start;
       const items = order.map((p, i) => {
         const d = prev ? dist(prev, p.pos) : 0; total += d; prev = p.pos;
-        return `<li><b>${DB.esc(DB.t(p.task.name))}</b> <button class="q-chip-done small" data-done-r="${p.task.id}" title="Segna la quest come completata">✓ Fatta</button><small>${DB.esc(objText(p.o))}${d ? ` · ~${Math.round(d)} m` : ''}</small></li>`;
+        return `<li><b>${DB.esc(DB.t(p.task.name))}</b> <button class="q-chip-done small" data-done-r="${p.task.id}" title="Segna la quest come completata">✓ Fatta</button> <a class="q-wiki" href="${p.task.wikiLink}" target="_blank" rel="noopener" title="Apri la quest sulla wiki">wiki ↗</a><small>${DB.esc(objText(p.o))}${d ? ` · ~${Math.round(d)} m` : ''}</small></li>`;
       }).join('');
       if (endEx && prev) total += dist(prev, endEx.position);
       $('q-route').innerHTML = `
