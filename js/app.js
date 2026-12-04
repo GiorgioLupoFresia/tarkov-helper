@@ -258,6 +258,8 @@
         </div>
         <div class="log-import">
           <b>Importa dai log del gioco</b> — aggiorna le quest completate senza spuntarle a mano.
+          <div class="log-safe">Consigliato: <b>importa a gioco chiuso</b>. Il sito legge solo i file che scegli tu, qui nel browser:
+          non tocca il gioco né il tuo account e non carica nulla su internet.</div>
           <div class="log-btns">
             <label class="check" style="margin:0"><input id="pq-logplan" type="checkbox"> Aggiungi al planner le quest in corso</label>
             <label style="margin:0;font-size:12px;color:var(--muted)">Ignora i log prima del <input id="pq-logfrom" type="date" style="width:auto;display:inline-block;padding:2px 6px;margin:0"></label>

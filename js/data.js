@@ -212,12 +212,27 @@
 
   // ---------- player profile (filled in by hand) ----------
   const PROFILE_KEY = 'th-profile';
-  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
+  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {}, obj: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
   DB.story = [];
   let doneSet = new Set(DB.profile.done);
   DB.pversion = 0; // bumps whenever the profile changes (DB.version: settings/import)
   DB.saveProfile = () => { DB.pversion++; priceCache = {}; DB.profile.done = [...doneSet]; localStorage.setItem(PROFILE_KEY, JSON.stringify(DB.profile)); };
   DB.isDone = (taskId) => doneSet.has(taskId);
+  // ---------- objective (sub-task) progress, e.g. 2 of 5 kills ----------
+  DB.objTotal = (o) => Math.max(1, o.count || 1);
+  DB.objProgress = (o) => Math.min(DB.objTotal(o), (DB.profile.obj && DB.profile.obj[o.id]) || 0);
+  DB.objDone = (o) => DB.objProgress(o) >= DB.objTotal(o);
+  DB.objRemaining = (o) => DB.objTotal(o) - DB.objProgress(o);
+  DB.setObjProgress = (id, n) => {
+    if (!DB.profile.obj) DB.profile.obj = {};
+    if (n > 0) DB.profile.obj[id] = n; else delete DB.profile.obj[id];
+    DB.saveProfile();
+  };
+  /** required objectives of a quest: how many are done */
+  DB.objSummary = (t) => {
+    const req = t.objectives.filter((o) => !o.optional);
+    return { done: req.filter((o) => DB.objDone(o)).length, total: req.length };
+  };
   /** quest requirements: tarkov.dev ones plus the ones only the wiki lists ("previous" field) */
   DB.extraReq = new Map();
   DB.special = new Map();
@@ -711,14 +726,14 @@
   /** backup of everything the user entered */
   DB.exportProfile = () => ({
     app: 'tarkov-helper', version: 1, date: new Date().toISOString(),
-    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {}, unlocked: DB.profile.unlocked || {}, story: DB.profile.story || {}, prices: DB.profile.prices || {} },
+    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {}, unlocked: DB.profile.unlocked || {}, story: DB.profile.story || {}, prices: DB.profile.prices || {}, obj: DB.profile.obj || {} },
     selectedQuests: JSON.parse(localStorage.getItem('th-quests') || '[]'),
   });
   DB.importProfile = (data) => {
     if (!data || data.app !== 'tarkov-helper') throw new Error('File non valido');
     if (data.settings) { DB.settings = Object.assign(defaults(), data.settings); DB.saveSettings(); }
     if (data.profile) {
-      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {} }, data.profile);
+      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {}, obj: {} }, data.profile);
       doneSet = new Set(DB.profile.done); metaCache = null; DB.saveProfile();
     }
     if (data.selectedQuests) localStorage.setItem('th-quests', JSON.stringify(data.selectedQuests));
@@ -903,10 +918,10 @@
     for (const t of DB.tasks) {
       if (doneSet.has(t.id)) continue;
       for (const o of t.objectives) {
-        if (o.optional) continue;
+        if (o.optional || DB.objDone(o)) continue;
         const items = o.items || [];
         if ((o.type === 'giveItem' || o.type === 'plantItem') && items.includes(id)) {
-          out.push({ kind: 'quest', id: t.id, name: DB.t(t.name), count: o.count || 1, fir: !!o.foundInRaid, anyOf: items.length > 1, objective: DB.t(o.description) });
+          out.push({ kind: 'quest', id: t.id, name: DB.t(t.name), count: DB.objRemaining(o), fir: !!o.foundInRaid, anyOf: items.length > 1, objective: DB.t(o.description) });
         } else if (o.type === 'mark' && o.markerItem === id) {
           out.push({ kind: 'quest', id: t.id, name: DB.t(t.name), count: 1, fir: false, objective: DB.t(o.description) });
         } else if (o.type === 'buildWeapon' && o.item === id) {

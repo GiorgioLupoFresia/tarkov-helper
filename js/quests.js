@@ -4,6 +4,7 @@
   'use strict';
   const SEL_KEY = 'th-quests';
   const state = {
+    expanded: new Set(),    // quests whose objectives are shown
     selected: new Set(JSON.parse(localStorage.getItem(SEL_KEY) || '[]')),
     view: 'items',          // 'items' or a map meta key
     start: null,            // {x, z} chosen start
@@ -44,10 +45,11 @@
     for (const t of tasks) {
       const giveSets = new Set(t.objectives.filter((o) => o.type === 'giveItem').map((o) => (o.items || []).join(',')));
       for (const o of t.objectives) {
+        if (DB.objDone(o)) continue;  // sub-task already done
         const items = o.items || [];
         if (o.type === 'giveItem' || o.type === 'plantItem' || (o.type === 'findItem' && !giveSets.has(items.join(',')))) {
           const kind = o.type === 'plantItem' ? 'piazza' : o.type === 'findItem' ? 'trova' : 'consegna';
-          if (items.length === 1) add(items[0], o.count || 1, !!o.foundInRaid, t, kind);
+          if (items.length === 1) add(items[0], DB.objRemaining(o), !!o.foundInRaid, t, kind);
           else if (items.length > 1) alts.push({ task: t, o, items, kind });
         } else if (o.type === 'mark' && o.markerItem) add(o.markerItem, o.count || 1, false, t, 'segna');
         else if (o.type === 'buildWeapon' && o.item) add(o.item, 1, false, t, 'build');
@@ -81,6 +83,7 @@
     const seen = new Set();
     for (const t of tasks) {
       for (const o of t.objectives) {
+        if (DB.objDone(o)) continue;  // sub-task already done: not on the map
         const onMap = (o.maps || []).some((m) => ids.has(m)) ||
           (o.zones || []).some((z) => ids.has(z.map)) ||
           (o.possibleLocations || []).some((l) => ids.has(l.map));
@@ -263,17 +266,28 @@
             lastLL = m.ll;
             const maps = [...new Set(t.objectives.flatMap((o) => o.maps || []))].map((m) => DB.mapName(m));
             const st = DB.taskStatus(t);
+            const os = DB.objSummary(t);
+            const open = state.expanded.has(t.id);
+            const objs = open && st.status !== 'done' ? `<div class="q-objs">${t.objectives.map((o) => {
+              const tot = DB.objTotal(o), pr = DB.objProgress(o), done = pr >= tot;
+              return `<div class="q-obj ${done ? 'done' : ''}">
+                <label><input type="checkbox" data-obj="${o.id}" data-tot="${tot}" data-task="${t.id}" ${done ? 'checked' : ''}>
+                <span>${DB.esc(objText(o))}${o.optional ? ' <i>(facoltativo)</i>' : ''}</span></label>
+                ${tot > 1 ? `<span class="q-objn"><input type="number" min="0" max="${tot}" value="${pr}" data-objn="${o.id}" data-tot="${tot}" data-task="${t.id}"> / ${tot}</span>` : ''}
+              </div>`;
+            }).join('')}</div>` : '';
             return head + `<div class="quest ${st.status}" title="${DB.esc(t.objectives.map(objText).join('\n'))}">
               <label class="q-main">
                 <input type="checkbox" data-q="${t.id}" ${state.selected.has(t.id) ? 'checked' : ''} ${st.status === 'done' ? 'disabled' : ''}>
                 <span class="q-name">${DB.esc(DB.t(t.name))}
                 <div class="q-meta">Liv. ${t.minPlayerLevel || 1}${m.llExplicit ? ` · richiede LL${m.ll}` : ''}${maps.length ? ' · ' + DB.esc([...new Set(maps)].join(', ')) : ''}</div>
                 ${m.tags.length ? `<div class="q-badges">${DB.questBadges(t)}</div>` : ''}
+                ${st.status !== 'done' && os.total ? `<a class="q-objs-toggle ${os.done ? 'some' : ''}" data-objs="${t.id}">${open ? '▾' : '▸'} obiettivi ${os.done}/${os.total}</a>` : ''}
                 ${st.status === 'locked' ? `<div class="q-why">🔒 ${DB.esc(st.why.join(' · '))}${st.special ? ` <a class="q-unlock" data-unlock="${t.id}" title="Hai già soddisfatto in gioco questo requisito">ce l'ho</a>` : ''}</div>` : ''}</span>
               </label>
               <button class="q-done" data-done="${t.id}" title="${st.status === 'done' ? 'Segna come NON completata' : 'Segna come completata'}">${st.status === 'done' ? '✓ Fatta' : '✓ Fatta?'}</button>
               <a href="${t.wikiLink}" target="_blank" rel="noopener" title="Apri sulla wiki">wiki</a>
-            </div>`;
+            </div>${objs}`;
           }).join('')}</div>`;
       }).join('') || '<div class="empty">Nessuna quest con questi filtri.</div>';
       $('q-count').textContent = `${state.selected.size} selezionate`;
@@ -290,13 +304,36 @@
       $(id).onchange = () => { saveFilters(); renderList(); };
     });
     $('q-list').addEventListener('change', (ev) => {
+      if (ev.target.closest('.q-objs')) return;
       const cb = ev.target.closest('[data-q]');
       if (!cb) return;
       if (cb.checked) state.selected.add(cb.dataset.q); else state.selected.delete(cb.dataset.q);
       // a selected (accepted) quest can unlock quests that require it to be active
       save(); renderList(); renderRight();
     });
+    function afterObjective(taskId) {
+      const t = DB.taskById[taskId];
+      const os = DB.objSummary(t);
+      $('q-toast').innerHTML = os.done >= os.total
+        ? `Tutti gli obiettivi di «${DB.esc(DB.t(t.name))}» sono fatti. <button class="q-chip-done" data-done-r="${t.id}">✓ Segna la quest completata</button>`
+        : `«${DB.esc(DB.t(t.name))}»: ${os.done}/${os.total} obiettivi fatti.`;
+      renderList(); renderRight();
+    }
+    $('q-list').addEventListener('change', (ev) => {
+      const cb = ev.target.closest('[data-obj]');
+      if (cb) { DB.setObjProgress(cb.dataset.obj, cb.checked ? +cb.dataset.tot : 0); afterObjective(cb.dataset.task); return; }
+      const n = ev.target.closest('[data-objn]');
+      if (n) { DB.setObjProgress(n.dataset.objn, Math.max(0, Math.min(+n.dataset.tot, Math.round(+n.value || 0)))); afterObjective(n.dataset.task); }
+    });
     $('q-list').addEventListener('click', (ev) => {
+      const tg = ev.target.closest('[data-objs]');
+      if (tg) {
+        ev.preventDefault();
+        if (state.expanded.has(tg.dataset.objs)) state.expanded.delete(tg.dataset.objs); else state.expanded.add(tg.dataset.objs);
+        renderList();
+        return;
+      }
+      if (ev.target.closest('.q-objs')) return;
       const u = ev.target.closest('[data-unlock]');
       if (u) {
         ev.preventDefault();

@@ -376,3 +376,16 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .log-import { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0 10px; font-size: 13px; }
 .log-btns { display: flex; gap: 8px; margin: 8px 0 6px; flex-wrap: wrap; }
 .log-import code { background: #141715; padding: 1px 5px; border-radius: 3px; }
+
+/* quest sub-tasks (objectives) */
+.q-objs-toggle { display: inline-block; font-size: 11px; margin-top: 3px; cursor: pointer; color: var(--muted) !important; }
+.q-objs-toggle.some { color: var(--accent) !important; }
+.q-objs { margin: 0 0 6px 30px; padding: 4px 8px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.q-obj { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.q-obj label { display: flex; gap: 6px; align-items: flex-start; flex: 1; cursor: pointer; }
+.q-obj input[type=checkbox] { margin-top: 2px; }
+.q-obj.done span { color: var(--muted); text-decoration: line-through; }
+.q-obj i { color: var(--muted); }
+.q-objn { white-space: nowrap; color: var(--muted); }
+.q-objn input { width: 48px; display: inline-block; margin: 0; padding: 1px 4px; }
+.log-safe { margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--accent); background: #2a2414; font-size: 12px; }

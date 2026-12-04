@@ -19,9 +19,9 @@
     for (const t of DB.tasks) {
       if (DB.isDone(t.id)) continue;
       for (const o of t.objectives) {
-        if (o.optional) continue;
+        if (o.optional || DB.objDone(o)) continue;
         const items = o.items || [];
-        if ((o.type === 'giveItem' || o.type === 'plantItem') && items.length === 1) add(items[0], o.count || 1, !!o.foundInRaid, DB.t(t.name), 'quest');
+        if ((o.type === 'giveItem' || o.type === 'plantItem') && items.length === 1) add(items[0], DB.objRemaining(o), !!o.foundInRaid, DB.t(t.name), 'quest');
       }
     }
     for (const st of DB.hideout) {
