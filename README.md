@@ -50,6 +50,11 @@ I requisiti non verificabili (Scav karma, edizione del gioco, eventi) si conferm
 richiedono un passaggio della storia (es. War Never Changes con il capitolo Boreas) si sbloccano quando lo segni. Il profilo è salvato nel browser: usa **Esporta profilo**
 per farne un backup su file e **Importa profilo** per ripristinarlo o spostarlo su un altro PC.
 
+**Importa dai log del gioco** (Profilo → Quest completate): scegli la cartella `Logs` del gioco
+(es. `C:\Battlestate Games\Escape from Tarkov\Logs`). Il programma legge i file *push-notifications* nel browser,
+senza caricarli da nessuna parte, e segna le quest completate (comprese le precedenti); opzionalmente mette nel planner
+quelle accettate ma non finite. Si possono ignorare i log precedenti a una data (es. dopo un wipe).
+
 ## Strumenti
 
 - **Munizioni**: tutte le munizioni per calibro con danno, penetrazione, danno all'armatura, frammentazione, velocità,

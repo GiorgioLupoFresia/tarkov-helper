@@ -373,3 +373,6 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .q-wiki { font-size: 11px; margin-left: 4px; white-space: nowrap; }
 .ext-marker.btr { width: 30px !important; height: 16px !important; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; letter-spacing: .04em; color: #1a1508; background: #d8a83a; border: 2px solid #1a1508; box-shadow: 0 1px 4px #000c; }
 .ext-label.btr { color: #f0d79a; }
+.log-import { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0 10px; font-size: 13px; }
+.log-btns { display: flex; gap: 8px; margin: 8px 0 6px; flex-wrap: wrap; }
+.log-import code { background: #141715; padding: 1px 5px; border-radius: 3px; }

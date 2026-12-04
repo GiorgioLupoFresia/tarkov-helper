@@ -18,8 +18,8 @@
   const calName = (c) => String(c || '').replace('Caliber', '').replace(/x/, '×');
 
   function ammoList() {
-    return Object.values(DB.items).filter((it) => DB.props(it).propertiesType === 'ItemPropertiesAmmo'
-      && DB.props(it).ammoType !== 'grenade' && !(it.types || []).includes('preset'));
+    // every round in the game, 40 mm grenade-launcher rounds included
+    return Object.values(DB.items).filter((it) => DB.props(it).propertiesType === 'ItemPropertiesAmmo' && !(it.types || []).includes('preset'));
   }
 
   function render(root) {
@@ -27,7 +27,9 @@
     const cals = [...new Set(all.map((a) => DB.props(a).caliber))].sort((a, b) => calName(a).localeCompare(calName(b), undefined, { numeric: true }));
     const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
     const gun = DB.items[(window.WeaponModule && window.WeaponModule.state.gunId) || ''];
-    const defCal = saved.cal != null ? saved.cal : (gun ? DB.props(gun).caliber : cals[0]);
+    // the weapon's caliber name can differ from its rounds' (PP-9: 9x18PMM uses 9x18PM rounds): use what it actually accepts
+    const gunCal = gun ? ((DB.props(gun).allowedAmmo || []).map((id) => DB.items[id] && DB.props(DB.items[id]).caliber).find((c) => cals.includes(c)) || DB.props(gun).caliber) : null;
+    const defCal = saved.cal != null ? saved.cal : (gunCal || cals[0]);
     const st = { sort: saved.sort || 'pen', dir: saved.dir || -1, open: new Set() };
     root.innerHTML = `
       <div class="panel">

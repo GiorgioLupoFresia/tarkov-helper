@@ -150,6 +150,27 @@
       toast(`${DB.traderName(tid)}: ${n} quest ${mark ? 'segnate come completate (comprese quelle precedenti di altri trader)' : 'rimesse da fare (comprese quelle che ne dipendevano)'}`);
       draw();
     });
+    const importLogs = async (files) => {
+      // date of each log from its folder/file name (log_2026.12.04_...) to skip logs before a wipe
+      const from = $('pq-logfrom').value ? $('pq-logfrom').value.replace(/-/g, '.') : '';
+      const dateOf = (f) => { const m = (f.webkitRelativePath || f.name).match(/(\d{4}\.\d{2}\.\d{2})/); return m ? m[1] : ''; };
+      // only the push-notifications logs; any .log/.txt only if none of those was chosen (e.g. a renamed copy)
+      const push = [...files].filter((f) => /push-notifications.*\.log$/i.test(f.name));
+      const list = (push.length ? push : [...files].filter((f) => /\.(log|txt)$/i.test(f.name)))
+        .filter((f) => !from || !dateOf(f) || dateOf(f) >= from);
+      const dates = list.map(dateOf).filter(Boolean).sort();
+      if (!list.length) { $('pq-logmsg').textContent = 'Nessun file push-notifications trovato in quello che hai scelto.'; return; }
+      $('pq-logmsg').textContent = `Leggo ${list.length} file…`;
+      const texts = await Promise.all(list.map((f) => f.text()));
+      const r = DB.importGameLogs(texts, { plan: $('pq-logplan').checked });
+      $('pq-logmsg').textContent = `Fatto (${list.length} file${dates.length ? `, dal ${dates[0]} al ${dates[dates.length - 1]}` : ''}): ${r.done} quest completate trovate nei log `
+        + `(${r.newlyDone} segnate ora, comprese le precedenti; ${r.already} c'erano già), `
+        + `${r.inProgress} accettate ma non finite${$('pq-logplan').checked ? ` (${r.added} aggiunte al planner)` : ''}, ${r.failed} fallite.`
+        + (r.unknown ? ` ${r.unknown} messaggi di compiti giornalieri/settimanali ignorati.` : '');
+      draw();
+    };
+    $('pq-logdir').onchange = (e) => importLogs(e.target.files);
+    $('pq-logfiles').onchange = (e) => importLogs(e.target.files);
     $('pq-search').oninput = draw;
     $('pq-show').onchange = draw;
     $('pq-ll').onchange = draw;
@@ -234,6 +255,20 @@
           </select>
           <select id="pq-ll"><option value="">Tutti i LL</option><option value="1">LL1</option><option value="2">LL2</option><option value="3">LL3</option><option value="4">LL4</option></select>
           <select id="pq-imp">${DB.IMPORTANCE_OPTIONS.replace('>Tutte<', '>Qualsiasi importanza<')}</select>
+        </div>
+        <div class="log-import">
+          <b>Importa dai log del gioco</b> — aggiorna le quest completate senza spuntarle a mano.
+          <div class="log-btns">
+            <label class="check" style="margin:0"><input id="pq-logplan" type="checkbox"> Aggiungi al planner le quest in corso</label>
+            <label style="margin:0;font-size:12px;color:var(--muted)">Ignora i log prima del <input id="pq-logfrom" type="date" style="width:auto;display:inline-block;padding:2px 6px;margin:0"></label>
+          </div>
+          <div class="log-btns">
+            <label class="small-btn"><input id="pq-logdir" type="file" webkitdirectory multiple hidden><span class="small fake-btn">Scegli la cartella Logs…</span></label>
+            <label class="small-btn"><input id="pq-logfiles" type="file" accept=".log,.txt" multiple hidden><span class="small fake-btn">oppure singoli file…</span></label>
+          </div>
+          <span class="src">Cartella: <code>C:\\Battlestate Games\\Escape from Tarkov\\Logs</code> (o dove hai installato il gioco). Vengono letti solo i file
+          <i>push-notifications</i>, qui nel browser: nulla viene caricato su internet. Livello e LL dei trader non sono nei log: aggiornali sopra.</span>
+          <div id="pq-logmsg" class="pq-toast"></div>
         </div>
         <div id="pq-toast" class="pq-toast"></div>
         <div id="pq-list" class="pq-traders"></div>

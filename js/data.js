@@ -671,6 +671,40 @@
     return [...done].some((i) => i >= best);
   };
 
+  /** Import quest progress from the game's push-notifications logs.
+   * Each quest message carries a templateId "<questId> description|successMessageText|failMessageText". */
+  DB.importGameLogs = function (texts, opts = {}) {
+    const re = /"templateId"\s*:\s*"([0-9a-f]{24}) (successMessageText|description|failMessageText)/g;
+    const started = new Set(), done = new Set(), failed = new Set();
+    let unknown = 0;
+    for (const text of texts) {
+      let m;
+      while ((m = re.exec(text))) {
+        const [, id, kind] = m;
+        if (!DB.taskById[id]) { unknown++; continue; }
+        if (kind === 'successMessageText') done.add(id);
+        else if (kind === 'failMessageText') failed.add(id);
+        else started.add(id);
+      }
+    }
+    const before = new Set(DB.profile.done);
+    let newlyDone = 0;
+    for (const id of done) newlyDone += DB.setDone(id, true).length;
+    // quests that open only when another one was FAILED
+    for (const t of DB.tasks) for (const r of t.taskRequirements || []) {
+      if ((r.status || []).length === 1 && r.status[0] === 'failed' && failed.has(r.task)) DB.setUnlocked(t.id, true);
+    }
+    // accepted but not finished: select them in the quest planner (counts as "accepted")
+    const inProgress = [...started].filter((id) => !done.has(id) && !failed.has(id) && !DB.isDone(id));
+    const planned = new Set(JSON.parse(localStorage.getItem('th-quests') || '[]'));
+    let added = 0;
+    if (opts.plan) for (const id of inProgress) if (!planned.has(id)) { planned.add(id); added++; }
+    localStorage.setItem('th-quests', JSON.stringify([...planned]));
+    DB.version = (DB.version || 0) + 1;
+    DB.saveProfile();
+    return { done: done.size, newlyDone, already: [...done].filter((id) => before.has(id)).length, inProgress: inProgress.length, added, failed: failed.size, unknown };
+  };
+
   DB.stationLevel = (id) => DB.profile.hideout[id] || 0;
   DB.setStationLevel = (id, lvl) => { DB.profile.hideout[id] = lvl; DB.saveProfile(); };
 
