@@ -283,7 +283,8 @@
                 <div class="q-meta">Liv. ${t.minPlayerLevel || 1}${m.llExplicit ? ` · richiede LL${m.ll}` : ''}${maps.length ? ' · ' + DB.esc([...new Set(maps)].join(', ')) : ''}</div>
                 ${m.tags.length ? `<div class="q-badges">${DB.questBadges(t)}</div>` : ''}
                 ${st.status !== 'done' && os.total ? `<a class="q-objs-toggle ${os.done ? 'some' : ''}" data-objs="${t.id}">${open ? '▾' : '▸'} obiettivi ${os.done}/${os.total}</a>` : ''}
-                ${st.status === 'locked' ? `<div class="q-why">🔒 ${DB.esc(st.why.join(' · '))}${st.special ? ` <a class="q-unlock" data-unlock="${t.id}" title="Hai già soddisfatto in gioco questo requisito">ce l'ho</a>` : ''}</div>` : ''}</span>
+                ${st.status === 'locked' ? `<div class="q-why">🔒 ${DB.esc(st.why.join(' · '))}${st.special ? ` <a class="q-unlock" data-unlock="${t.id}" title="Hai già soddisfatto in gioco questo requisito">ce l'ho</a>` : ''}${st.notInGame ? ` <a class="q-unlock" data-notingame="${t.id}" data-v="0" title="Togli la correzione manuale">c'è di nuovo</a>` : ''}</div>` : ''}
+                ${st.status === 'available' ? `<a class="q-nig" data-notingame="${t.id}" data-v="1" title="Il gioco non te la offre ancora: bloccala finché non compare">non c'è in gioco?</a>` : ''}</span>
               </label>
               <button class="q-done" data-done="${t.id}" title="${st.status === 'done' ? 'Segna come NON completata' : 'Segna come completata'}">${st.status === 'done' ? '✓ Fatta' : '✓ Fatta?'}</button>
               <a href="${t.wikiLink}" target="_blank" rel="noopener" title="Apri sulla wiki">wiki</a>
@@ -334,6 +335,17 @@
         return;
       }
       if (ev.target.closest('.q-objs')) return;
+      const nig = ev.target.closest('[data-notingame]');
+      if (nig) {
+        ev.preventDefault();
+        const yes = nig.dataset.v === '1';
+        DB.setNotInGame(nig.dataset.notingame, yes);
+        $('q-toast').textContent = yes
+          ? `«${DB.taskName(nig.dataset.notingame)}» bloccata: quando compare in gioco usa «c'è di nuovo» (filtro Stato: tutte/bloccate).`
+          : `«${DB.taskName(nig.dataset.notingame)}» di nuovo calcolata normalmente.`;
+        renderList(); renderRight();
+        return;
+      }
       const u = ev.target.closest('[data-unlock]');
       if (u) {
         ev.preventDefault();

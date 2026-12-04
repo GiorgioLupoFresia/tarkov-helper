@@ -389,3 +389,6 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .q-objn { white-space: nowrap; color: var(--muted); }
 .q-objn input { width: 48px; display: inline-block; margin: 0; padding: 1px 4px; }
 .log-safe { margin: 6px 0; padding: 6px 8px; border-left: 3px solid var(--accent); background: #2a2414; font-size: 12px; }
+
+.q-nig { display: inline-block; margin-top: 2px; font-size: 11px; color: var(--muted) !important; cursor: pointer; text-decoration: underline dotted; }
+.q-nig:hover { color: var(--bad) !important; }

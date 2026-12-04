@@ -212,7 +212,7 @@
 
   // ---------- player profile (filled in by hand) ----------
   const PROFILE_KEY = 'th-profile';
-  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {}, obj: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
+  DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {}, obj: {}, notInGame: {} }, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'));
   DB.story = [];
   let doneSet = new Set(DB.profile.done);
   DB.pversion = 0; // bumps whenever the profile changes (DB.version: settings/import)
@@ -246,6 +246,13 @@
     if (yes) DB.profile.unlocked[taskId] = true; else delete DB.profile.unlocked[taskId];
     DB.saveProfile();
   };
+  /** the user says a quest the data calls available is not offered in game (yet) */
+  DB.setNotInGame = (taskId, yes) => {
+    if (!DB.profile.notInGame) DB.profile.notInGame = {};
+    if (yes) DB.profile.notInGame[taskId] = true; else delete DB.profile.notInGame[taskId];
+    DB.saveProfile();
+  };
+  DB.isNotInGame = (taskId) => !!(DB.profile.notInGame && DB.profile.notInGame[taskId]);
   /** quests selected in the planner count as "accepted" for requirements like "Accept [[X]]" */
   const plannedSet = () => new Set(JSON.parse(localStorage.getItem('th-quests') || '[]'));
   /** mark a quest done/undone; when marking done, also marks every quest required before it. Returns ids changed. */
@@ -637,8 +644,9 @@
       if (lvl === 0) why.push(DB.traderName(t.trader) + ' non disponibile');
       else if (m.llExplicit && lvl < m.ll && !why.some((w) => w.startsWith(DB.traderName(t.trader) + ' LL'))) why.push(DB.traderName(t.trader) + ' LL' + m.ll);
     }
+    if (DB.isNotInGame(t.id)) why.push("Segnata da te: non c'è in gioco");
     const uniq = why.filter((w) => !seenWhy.has(w) && seenWhy.add(w));
-    return { status: uniq.length ? 'locked' : 'available', why: uniq, special: needsSpecial || failedReq };
+    return { status: uniq.length ? 'locked' : 'available', why: uniq, special: needsSpecial || failedReq, notInGame: DB.isNotInGame(t.id) };
   };
   // ---------- main story progress (steps ticked by hand) ----------
   const storyKey = (title) => title;
@@ -739,14 +747,14 @@
   /** backup of everything the user entered */
   DB.exportProfile = () => ({
     app: 'tarkov-helper', version: 1, date: new Date().toISOString(),
-    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {}, unlocked: DB.profile.unlocked || {}, story: DB.profile.story || {}, prices: DB.profile.prices || {}, obj: DB.profile.obj || {} },
+    settings: DB.settings, profile: { done: [...doneSet], hideout: DB.profile.hideout, llOverride: DB.profile.llOverride || {}, unlocked: DB.profile.unlocked || {}, story: DB.profile.story || {}, prices: DB.profile.prices || {}, obj: DB.profile.obj || {}, notInGame: DB.profile.notInGame || {} },
     selectedQuests: JSON.parse(localStorage.getItem('th-quests') || '[]'),
   });
   DB.importProfile = (data) => {
     if (!data || data.app !== 'tarkov-helper') throw new Error('File non valido');
     if (data.settings) { DB.settings = Object.assign(defaults(), data.settings); DB.saveSettings(); }
     if (data.profile) {
-      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {}, obj: {} }, data.profile);
+      DB.profile = Object.assign({ done: [], hideout: {}, llOverride: {}, unlocked: {}, story: {}, prices: {}, obj: {}, notInGame: {} }, data.profile);
       doneSet = new Set(DB.profile.done); metaCache = null; DB.saveProfile();
     }
     if (data.selectedQuests) localStorage.setItem('th-quests', JSON.stringify(data.selectedQuests));
