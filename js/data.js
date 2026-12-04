@@ -275,6 +275,10 @@
   const wikiTitle = (t) => decodeURIComponent((t.wikiLink || '').split('/wiki/')[1] || '').replace(/_/g, ' ');
   /** LL corrections checked in game where the wiki has no "LL requirement" field (quest name -> LL) */
   const LL_FIX = { 'The Tarkov Butcher': 2 };
+  // "essential" quests in game: they sit at a loyalty level but do NOT count for the
+  // "complete N quests of this trader at this LL" unlocks (checked in game by the user)
+  const TIER_EXCLUDE = new Set(['Irresistible']);
+  DB.countsForTier = (t) => !TIER_EXCLUDE.has(DB.t(t.name)) && !TIER_EXCLUDE.has(t.name);
   /** set (or clear with null) the user's own LL correction for a quest */
   DB.setQuestLL = function (taskId, ll) {
     if (!DB.profile.llOverride) DB.profile.llOverride = {};
@@ -625,7 +629,7 @@
     for (const o of t.otherRequirements || []) {
       if (o.type !== 'globalVariable' || !(o.value > 0)) continue;
       const ll = DB.questMeta(t).ll;
-      const tier = DB.tasks.filter((x) => x.trader === t.trader && x.id !== t.id && DB.questMeta(x).ll === ll);
+      const tier = DB.tasks.filter((x) => x.trader === t.trader && x.id !== t.id && DB.questMeta(x).ll === ll && DB.countsForTier(x));
       const doneN = tier.filter((x) => doneSet.has(x.id)).length;
       const need = o.compareMethod === '>' ? o.value + 1 : o.value;
       if (doneN < need) why.push(`Completa ${need} quest di ${DB.traderName(t.trader)} LL${ll} (fatte ${doneN})`);
