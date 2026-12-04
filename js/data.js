@@ -703,7 +703,20 @@
       }
     }
     const before = new Set(DB.profile.done);
-    let newlyDone = 0;
+    let newlyDone = 0, removed = 0;
+    if (opts.replace && done.size) {
+      // logs are the only source: keep only what they say is completed (plus its mandatory prerequisites)
+      const keep = new Set();
+      const stack = [...done];
+      while (stack.length) {
+        const id = stack.pop();
+        if (keep.has(id)) continue;
+        keep.add(id);
+        const t = DB.taskById[id];
+        for (const r of t ? DB.reqs(t) : []) if (r.task && (r.status || []).includes('complete') && !DB.hidden.has(r.task)) stack.push(r.task);
+      }
+      for (const id of [...doneSet]) if (!keep.has(id)) { doneSet.delete(id); removed++; }
+    }
     for (const id of done) newlyDone += DB.setDone(id, true).length;
     // quests that open only when another one was FAILED
     for (const t of DB.tasks) for (const r of t.taskRequirements || []) {
@@ -717,7 +730,7 @@
     localStorage.setItem('th-quests', JSON.stringify([...planned]));
     DB.version = (DB.version || 0) + 1;
     DB.saveProfile();
-    return { done: done.size, newlyDone, already: [...done].filter((id) => before.has(id)).length, inProgress: inProgress.length, added, failed: failed.size, unknown };
+    return { done: done.size, newlyDone, removed, already: [...done].filter((id) => before.has(id)).length, inProgress: inProgress.length, added, failed: failed.size, unknown };
   };
 
   DB.stationLevel = (id) => DB.profile.hideout[id] || 0;

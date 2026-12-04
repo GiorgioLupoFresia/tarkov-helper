@@ -162,10 +162,13 @@
       if (!list.length) { $('pq-logmsg').textContent = 'Nessun file push-notifications trovato in quello che hai scelto.'; return; }
       $('pq-logmsg').textContent = `Leggo ${list.length} file…`;
       const texts = await Promise.all(list.map((f) => f.text()));
-      const r = DB.importGameLogs(texts, { plan: $('pq-logplan').checked });
+      const replace = $('pq-logreplace').checked;
+      if (replace && !confirm('Le quest completate diventeranno solo quelle che risultano nei log (più le loro precedenti obbligatorie). Quelle segnate a mano che nei log non risultano verranno tolte. Continuo?')) { $('pq-logmsg').textContent = 'Import annullato.'; return; }
+      const r = DB.importGameLogs(texts, { plan: $('pq-logplan').checked, replace });
       $('pq-logmsg').textContent = `Fatto (${list.length} file${dates.length ? `, dal ${dates[0]} al ${dates[dates.length - 1]}` : ''}): ${r.done} quest completate trovate nei log `
         + `(${r.newlyDone} segnate ora, comprese le precedenti; ${r.already} c'erano già), `
         + `${r.inProgress} accettate ma non finite${$('pq-logplan').checked ? ` (${r.added} aggiunte al planner)` : ''}, ${r.failed} fallite.`
+        + (replace ? ` Tolte ${r.removed} quest che nei log non risultano completate.` : '')
         + (r.unknown ? ` ${r.unknown} messaggi di compiti giornalieri/settimanali ignorati.` : '');
       draw();
     };
@@ -262,6 +265,7 @@
           non tocca il gioco né il tuo account e non carica nulla su internet.</div>
           <div class="log-btns">
             <label class="check" style="margin:0"><input id="pq-logplan" type="checkbox"> Aggiungi al planner le quest in corso</label>
+            <label class="check" style="margin:0" title="Toglie le quest segnate a mano che nei log non risultano completate. Usalo se la cartella Logs contiene tutte le tue sessioni dall'ultimo wipe."><input id="pq-logreplace" type="checkbox"> Usa i log come unica fonte (toglie le quest che nei log non risultano fatte)</label>
             <label style="margin:0;font-size:12px;color:var(--muted)">Ignora i log prima del <input id="pq-logfrom" type="date" style="width:auto;display:inline-block;padding:2px 6px;margin:0"></label>
           </div>
           <div class="log-btns">
