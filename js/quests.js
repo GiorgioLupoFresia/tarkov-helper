@@ -570,18 +570,39 @@
 
   function onShow() { if (state.lmap) setTimeout(() => state.lmap.invalidateSize(), 50); }
 
-  /** BTR taxi stops (Woods, Streets of Tarkov) as labelled markers */
+  // BTR stops missing from tarkov.dev (no stop names in the game files): positions read from the
+  // wiki's "Lighthouse BTR stops map" and placed on the same roads of the map. Used only while
+  // tarkov.dev has no stops for that map.
+  const BTR_FALLBACK = {
+    lighthouse: [
+      { name: 'Northern Checkpoint', x: 100, z: -927 },
+      { name: 'WTP Building 2 Parking', x: -194, z: -774 },
+      { name: 'WTP Building 1 Parking', x: 44, z: -565 },
+      { name: 'Village Crossroads', x: -203, z: -231 },
+      { name: 'Construction Site', x: 0, z: -176 },
+      { name: 'UN Checkpoint', x: 2, z: 126 },
+      { name: 'Road to Lighthouse', x: -29, z: 472 },
+      { name: 'Southern Road', x: -271, z: 424 },
+    ],
+  };
+  function btrStopsOf(id) {
+    const m = DB.mapById[id];
+    if (!m) return [];
+    if ((m.btrStops || []).length) return m.btrStops;
+    return (BTR_FALLBACK[m.normalizedName] || []).map((s) => Object.assign({ approx: true }, s));
+  }
+  /** BTR taxi stops (Woods, Streets of Tarkov, Lighthouse) as labelled markers */
   function addBtrStops(map, mapIds, showNames) {
     const seen = new Set();
     let n = 0;
-    for (const id of mapIds) for (const st of (DB.mapById[id] && DB.mapById[id].btrStops) || []) {
+    for (const id of mapIds) for (const st of btrStopsOf(id)) {
       const key = Math.round(st.x) + ',' + Math.round(st.z);
       if (seen.has(key)) continue;
       seen.add(key); n++;
       const name = DB.t(st.name);
       L.marker([st.z, st.x], { icon: L.divIcon({ className: 'ext-marker btr', html: 'BTR', iconSize: [30, 16] }), zIndexOffset: 450 }).addTo(map)
         .bindTooltip('BTR · ' + name, { className: 'ext-label btr', direction: 'top', offset: [0, -8], permanent: showNames })
-        .bindPopup(`<b>Fermata BTR: ${DB.esc(name)}</b><br><span class="src">Il BTR si ferma qui: puoi pagarlo per farti portare a un'altra fermata.</span>`);
+        .bindPopup(`<b>Fermata BTR: ${DB.esc(name)}</b><br><span class="src">Il BTR si ferma qui: puoi pagarlo per farti portare a un'altra fermata.${st.approx ? '<br>Posizione ricavata dalla mappa della wiki (tarkov.dev non ha ancora le fermate di questa mappa).' : ''}</span>`);
     }
     return n;
   }
